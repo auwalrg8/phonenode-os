@@ -1,0 +1,4 @@
+[submodule "upstream/umbrel"]
+	path = upstream/umbrel
+	url = https://github.com/getumbrel/umbrel.git
+	shallow = true

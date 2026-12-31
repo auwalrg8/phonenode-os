@@ -1,0 +1,23 @@
+# Build outputs
+/build/
+/out/
+*.img
+*.img.xz
+*.qcow2
+*.tar
+*.tar.gz
+vm-state/
+
+# Local secrets / env
+.env
+*.pem
+*.key
+id_*
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

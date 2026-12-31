@@ -1,0 +1,33 @@
+# Hardware
+
+## Target test device
+
+| Field | Value |
+|---|---|
+| Brand | Samsung |
+| Model number (e.g. SM-A505F) | **TBD** |
+| SoC (Exynos / Snapdragon, exact chip) | **TBD** |
+| RAM / internal storage | TBD |
+| Current ROM / recovery | TBD (custom ROM installed) |
+| Bootloader | unlocked |
+| Battery removable? | TBD |
+| USB-OTG works with powered SSD? | TBD |
+| Charge while OTG? | TBD |
+| postmarketOS port exists? | TBD (check wiki.postmarketos.org device list) |
+
+## Why the SoC matters
+
+- **Snapdragon:** many older Samsung Snapdragon devices (e.g. msm8916 generation) have good mainline support, and some can chainload `lk2nd` for `fastboot boot`.
+- **Exynos:** mainline support is limited to a few models. Downstream Android kernels usually lack the config Docker needs and are hard to rebuild.
+
+## Requirements umbrelOS puts on the device
+
+- arm64 (aarch64) CPU
+- Kernel ≥ 6.x preferred, with cgroup v2, namespaces, overlayfs, netfilter/nftables, veth, bridge (full list: `device/common/kernel-requirements.md`, M2)
+- 4 GB+ RAM recommended (umbreld + Docker + bitcoind)
+- External storage for the blockchain (USB-OTG SSD), or a pruned node on internal storage
+- Working network: Wi-Fi firmware, or USB networking for bring-up
+
+## Test server
+
+Used for building and QEMU testing (M1–M2). Specs (CPU architecture, KVM availability, RAM, disk) go in `docs/build/01-umbrelos-arm64-qemu.md`. **Never record the server's address or credentials in the repo.**
