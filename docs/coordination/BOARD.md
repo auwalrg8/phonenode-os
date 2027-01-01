@@ -7,13 +7,13 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T0.1 | Repo skeleton, docs, licence, submodule | Lead | done | M0 |
 | T0.2 | Create public GitHub repo `phonenode-os` and push | Lead | done | approved by owner 2027-01-01 |
 | T0.3 | Kickoff X post | Owner | todo | draft in `social/x/` |
-| T1.1 | Get SSH key access to the test server; record specs (arch, KVM, RAM, disk) | OS-Build | doing | key access works 2027-01-01. x86_64, 16 cores, Docker + buildx present, arm64 binfmt already registered, no qemu-system-aarch64 |
+| T1.1 | Get SSH key access to the test server; record specs (arch, KVM, RAM, disk) | OS-Build | done | key access works 2027-01-01. x86_64, 16 cores, Docker + buildx present, arm64 binfmt already registered, no qemu-system-aarch64 |
 | T1.2 | Read upstream `packages/os` build (build.sh, Dockerfile, vm.sh); write a build plan in docs/build/01 | OS-Build | done | f91a420: plan in docs/build/01 |
 | T1.3 | Build stock generic arm64 umbrelOS on the server | OS-Build | done | 2027-01-01, ~7 h in the isolated VM: umbrelos-arm64.img 9.3 GiB + .update bundle. Final Rugix mv needed sudo; fixed in f8c70ea (--rugix-sudo, VM only). Record in docs/build/01 |
-| T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | doing | image fetched to host; TCG boot next |
+| T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | done | 8db6bee: umbrelOS 2.1.1 UI in ~2 min under TCG, screenshot docs/build/01-t14-umbrelos-ui.png. **M1 done.** App install carried to M2 |
 | T1.5 | Draft scripts/os-build-arm64.sh and scripts/os-vm-arm64.sh (TCG fallback, no sudo, 127.0.0.1-only ports) | OS-Build | done | 9f36a3e, dry-run tested on Windows only |
 | T2.1 | Design `-phone` variant without editing the submodule | OS-Build | done | a583b7e, docs/build/02 |
-| T2.5 | Implement -phone (M2 a–f): bake + named context (proven), phone base, stand-in kernel, overlay, SD image, direct-kernel boot | OS-Build | review | c8b5c46, dry-run only. Real run after T1.3 |
+| T2.5 | Implement -phone (M2 a–f): bake + named context (proven), phone base, stand-in kernel, overlay, SD image, direct-kernel boot | OS-Build | doing | c8b5c46; real run in the build VM started after M1 |
 | T2.2 | **Risk:** Rugix first boot repartitions the whole boot disk. Design a non-repartitioning bootstrap for the phone before anything touches it | OS-Build + Device-Kernel | todo | blocker for M3. Rugix A/B assumes GRUB or Pi tryboot. Proposal: single slot, no Rugix on the phone at first |
 | T2.3 | -phone rootfs: install the device kernel's /lib/modules before `update-initramfs`. Use gzip initramfs (COMPRESS=gzip) if the kernel is older than 5.9 | OS-Build | todo | from T3.1 |
 | T2.4 | Decide security module for the phone: SELinux off, or AppArmor | Lead (decision) | done | owner 2027-01-01: SELinux off for first boot, AppArmor later |

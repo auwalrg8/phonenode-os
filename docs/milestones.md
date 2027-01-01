@@ -12,11 +12,11 @@ Each milestone ends with: committed code or docs, a progress entry in `docs/prog
 - [ ] Owner posts kickoff on X
 
 ## M1: Stock arm64 umbrelOS in QEMU (test server)
-- [ ] Record test server specs (CPU arch, KVM, RAM, disk) in `docs/build/01-umbrelos-arm64-qemu.md`. No IPs or secrets.
-- [ ] Build upstream umbrelOS for generic arm64 from the pinned commit
-- [ ] Boot it in QEMU (`vm.sh` or our own script) and reach the web UI through an SSH tunnel
-- [ ] Install one app (e.g. Bitcoin Node on signet or pruned) to prove Docker works
-- **Done when:** screenshot of umbrelOS running on emulated arm64, from our own build
+- [x] Record test server specs (CPU arch, KVM, RAM, disk) in `docs/build/01-umbrelos-arm64-qemu.md`. No IPs or secrets.
+- [x] Build upstream umbrelOS for generic arm64 from the pinned commit
+- [x] Boot it in QEMU (`vm.sh` or our own script) and reach the web UI through an SSH tunnel
+- [ ] Install one app (e.g. Bitcoin Node on signet or pruned) to prove Docker works. Carried over to M2: done on the `-phone` build
+- **Done when:** screenshot of umbrelOS running on emulated arm64, from our own build. ✅ 2027-01-01, [progress entry](progress/2027-01-01-m1-umbrelos-boots-in-qemu.md)
 
 ## M2: "-phone" variant
 - [ ] Add `umbrelos-base-phone` without the generic kernel/bootloader (as a patch or wrapper in `os/`)
