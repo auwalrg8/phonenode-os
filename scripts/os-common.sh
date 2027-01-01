@@ -54,13 +54,37 @@ abs_path() {
     printf '/%s\n' "${out[*]}"
 }
 
-# Fail unless the given path is PHONENODE_ROOT or inside it.
+# Canonical absolute path. Uses `realpath -m` (GNU coreutils: resolves
+# symlinks, path need not exist) when available, so a symlink inside the
+# workdir can't point a check at somewhere else. Falls back to lexical.
+canonical_path() {
+    if realpath -m / > /dev/null 2>&1; then
+        realpath -m -- "$1"
+    else
+        abs_path "$1"
+    fi
+}
+
+# Fail unless the given path is PHONENODE_ROOT or inside it. For paths we
+# create or write into.
 require_under_root() {
     local p root
-    p="$(abs_path "$1")"
-    root="$(abs_path "${PHONENODE_ROOT}")"
+    p="$(canonical_path "$1")"
+    root="$(canonical_path "${PHONENODE_ROOT}")"
     if [[ "${p}" != "${root}" && "${p}" != "${root}/"* ]]; then
         die "${p} is outside ${root}. All state must stay under ${root}."
+    fi
+}
+
+# Fail unless the given path is strictly inside PHONENODE_ROOT (never the root
+# itself). Use before anything that deletes, so a mistake can't wipe the
+# upstream clone, logs and artifacts together.
+require_strictly_under_root() {
+    local p root
+    p="$(canonical_path "$1")"
+    root="$(canonical_path "${PHONENODE_ROOT}")"
+    if [[ "${p}" != "${root}/"?* ]]; then
+        die "refusing: ${p} is not strictly inside ${root}"
     fi
 }
 
