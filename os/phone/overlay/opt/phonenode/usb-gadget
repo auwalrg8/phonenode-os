@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Set up (start) or remove (stop) a USB NCM network gadget through configfs.
+# Needs CONFIG_USB_CONFIGFS_NCM and a USB device controller (UDC). Without a
+# UDC (e.g. under QEMU) it exits 0 and does nothing.
+set -euo pipefail
+
+G=/sys/kernel/config/usb_gadget/phonenode
+
+log() { echo "phonenode-usb-gadget: $*"; }
+
+start() {
+    modprobe libcomposite 2> /dev/null || true
+    if ! mountpoint -q /sys/kernel/config; then
+        mount -t configfs none /sys/kernel/config
+    fi
+    if [ ! -d /sys/kernel/config/usb_gadget ]; then
+        log "no usb_gadget in configfs (kernel lacks USB_CONFIGFS), skipping"
+        exit 0
+    fi
+    local udc
+    udc="$(ls /sys/class/udc 2> /dev/null | head -n 1 || true)"
+    if [ -z "${udc}" ]; then
+        log "no USB device controller found, skipping"
+        exit 0
+    fi
+    if [ -d "${G}" ]; then
+        log "gadget already configured"
+        exit 0
+    fi
+
+    # Stable per-device serial and locally administered MACs from the machine ID.
+    local id host_mac dev_mac
+    id="$(tr -d '\n' < /etc/machine-id)"
+    [ -n "${id}" ] || id="0000000000000000"
+    host_mac="$(printf '%s' "${id}" | sed -E 's/^(..)(..)(..)(..)(..).*/02:\1:\2:\3:\4:\5/')"
+    dev_mac="$(printf '%s' "${id}" | sed -E 's/^(..)(..)(..)(..)(..).*/06:\1:\2:\3:\4:\5/')"
+
+    mkdir -p "${G}"
+    # Linux Foundation "Multifunction Composite Gadget" IDs, as used by most
+    # configfs gadget setups.
+    echo 0x1d6b > "${G}/idVendor"
+    echo 0x0104 > "${G}/idProduct"
+    echo 0x0100 > "${G}/bcdDevice"
+    echo 0x0200 > "${G}/bcdUSB"
+    mkdir -p "${G}/strings/0x409"
+    echo "${id:0:16}" > "${G}/strings/0x409/serialnumber"
+    echo "PhoneNode OS" > "${G}/strings/0x409/manufacturer"
+    echo "PhoneNode OS USB network" > "${G}/strings/0x409/product"
+
+    mkdir -p "${G}/functions/ncm.usb0"
+    echo "${host_mac}" > "${G}/functions/ncm.usb0/host_addr"
+    echo "${dev_mac}" > "${G}/functions/ncm.usb0/dev_addr"
+
+    mkdir -p "${G}/configs/c.1/strings/0x409"
+    echo "NCM" > "${G}/configs/c.1/strings/0x409/configuration"
+    echo 250 > "${G}/configs/c.1/MaxPower"
+    ln -s "${G}/functions/ncm.usb0" "${G}/configs/c.1/"
+
+    echo "${udc}" > "${G}/UDC"
+    log "NCM gadget bound to ${udc} (interface $(cat "${G}/functions/ncm.usb0/ifname" 2> /dev/null || echo usb0))"
+}
+
+stop() {
+    [ -d "${G}" ] || exit 0
+    echo "" > "${G}/UDC" 2> /dev/null || true
+    rm -f "${G}/configs/c.1/ncm.usb0"
+    rmdir "${G}/configs/c.1/strings/0x409" "${G}/configs/c.1" \
+        "${G}/functions/ncm.usb0" "${G}/strings/0x409" "${G}" 2> /dev/null || true
+    log "gadget removed"
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    *) echo "usage: $0 start|stop" >&2; exit 2 ;;
+esac

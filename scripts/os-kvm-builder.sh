@@ -8,7 +8,7 @@
 # installed on the host and no sudo is needed (docker group rights only).
 #
 # Host footprint (everything is ours, nothing else is touched):
-#   image      phonenode/kvm-builder:1            (os/kvm-builder/Dockerfile)
+#   image      phonenode/kvm-builder:2            (os/kvm-builder/Dockerfile)
 #   containers phonenode-kvm-builder, phonenode-arm64-vm (label org.phonenode.owner=os-build)
 #   files      ~/phonenode/os-build/kvm-builder/  (cloud image, 200G sparse qcow2, seed, ssh key, logs)
 #   ports      127.0.0.1 only (QEMU user-mode forwards, container uses --network host)
@@ -31,7 +31,7 @@ REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=scripts/os-common.sh
 source "${SCRIPT_DIR}/os-common.sh"
 
-TOOL_IMAGE="phonenode/kvm-builder:1"
+TOOL_IMAGE="phonenode/kvm-builder:2"
 BUILDER_CONTAINER="phonenode-kvm-builder"
 ARM64_CONTAINER="phonenode-arm64-vm"
 OWNER_LABEL="org.phonenode.owner=os-build"

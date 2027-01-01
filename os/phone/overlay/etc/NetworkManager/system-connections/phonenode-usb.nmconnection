@@ -1,0 +1,17 @@
+# PhoneNode OS: USB network to a laptop (USB NCM gadget, phonenode-usb-gadget.service).
+# NetworkManager shares this link: the phone is 10.42.0.1 and its dnsmasq hands
+# the laptop an address. SSH and the web UI are then at 10.42.0.1.
+[connection]
+id=phonenode-usb
+type=ethernet
+interface-name=usb0
+autoconnect=true
+
+[ethernet]
+
+[ipv4]
+method=shared
+address1=10.42.0.1/24
+
+[ipv6]
+method=link-local

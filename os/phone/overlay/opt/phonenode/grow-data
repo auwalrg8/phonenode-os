@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Grow the phonenode-data partition and its ext4 filesystem to the end of the
+# disk, once. Refuses to touch any disk that isn't exactly our two-partition
+# layout (phonenode-root + phonenode-data, data last), so it can never act on
+# the phone's internal UFS with its Android partitions.
+set -euo pipefail
+
+log() { echo "phonenode-grow-data: $*"; }
+refuse() { log "refusing: $*"; exit 1; }
+
+data="$(readlink -f /dev/disk/by-partlabel/phonenode-data 2> /dev/null || true)"
+root="$(readlink -f /dev/disk/by-partlabel/phonenode-root 2> /dev/null || true)"
+[ -b "${data}" ] || refuse "no phonenode-data partition"
+[ -b "${root}" ] || refuse "no phonenode-root partition"
+
+disk="/dev/$(lsblk -no PKNAME "${data}")"
+root_disk="/dev/$(lsblk -no PKNAME "${root}")"
+[ "${disk}" = "${root_disk}" ] || refuse "root (${root_disk}) and data (${disk}) are on different disks"
+
+mapfile -t labels < <(lsblk -nlo PARTLABEL "${disk}" | sed '/^$/d')
+[ "${#labels[@]}" -eq 2 ] || refuse "${disk} has ${#labels[@]} partitions, expected exactly 2"
+[ "${labels[0]}" = "phonenode-root" ] && [ "${labels[1]}" = "phonenode-data" ] \
+    || refuse "${disk} partitions are '${labels[*]}', expected 'phonenode-root phonenode-data'"
+
+partnum="$(cat "/sys/class/block/$(basename "${data}")/partition")"
+log "growing ${data} (partition ${partnum} of ${disk})"
+
+# The image was smaller than the card: move the backup GPT to the real end first.
+sfdisk --relocate gpt-bak-std "${disk}"
+echo ', +' | sfdisk --no-reread --force -N "${partnum}" "${disk}"
+partx -u -n "${partnum}" "${disk}"
+resize2fs "${data}"
+
+touch /data/.phonenode-data-grown
+log "done: $(df -h /data | awk 'NR==2 {print $2}') on /data"
