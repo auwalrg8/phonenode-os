@@ -273,15 +273,12 @@ inner_repack() {
     fi
     (cd "${kart}" && sha256sum -c --quiet SHA256SUMS) || die "${kart}: SHA256SUMS does not verify"
 
-    local rmagic
-    rmagic="$(magic_of "${ramdisk}")"
-    case "${rmagic}" in
-        1f8b*)     log "ramdisk: gzip" ;;
-        02214c18)  log "ramdisk: legacy lz4" ;;
-        28b52ffd)  die "ramdisk is zstd: Linux 4.19 can't unpack it. Use COMPRESS=gzip (board T2.3)" ;;
-        fd377a58)  die "ramdisk is xz: not enabled in this kernel config. Use COMPRESS=gzip" ;;
-        *)         die "ramdisk: unknown format (magic ${rmagic}); expected a gzip cpio" ;;
-    esac
+    # Leading uncompressed newc cpio segments (initramfs-tools "early" archives)
+    # are fine, the main archive must be gzip: scripts/device-ramdisk-segments.py.
+    local segs
+    segs="$(python3 -I "${REPO_DIR}/scripts/device-ramdisk-segments.py" "${ramdisk}")" \
+        || die "ramdisk refused (see above): $(basename "${ramdisk}")"
+    log "ramdisk: $(stat -c %s "${ramdisk}") bytes; segments (kind offset length): $(tr '\n' ';' <<<"${segs}" | sed 's/;$//; s/;/; /g')"
 
     run rm -rf -- "${w}"
     unpack_base "${w}/base"
