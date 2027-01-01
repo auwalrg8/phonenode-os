@@ -234,7 +234,7 @@ Decisions:
 - **DTB and recovery DTBO are Android DT tables** (magic `d7b7ab1e`), not raw DTBs. They are built with AOSP `mkdtboimg cfg_create` from our kernel build's `dtbs/` and `device/samsung-y2s/dtb.cfg` / `recovery-dtbo.cfg`. Those are LineageOS's `configs/kernel/exynos990.cfg` and `y2s.cfg` (board revision ranges in `custom0`/`custom1`), copied at device-tree commit `4d69724f` on `lineage-24.0`. LineageOS pads each table with zeros to a whole 2048-byte page; the script does the same.
 - **AVB hash footer signed with the AOSP public test key**, with the base's algorithm (SHA256_RSA4096) and rollback index (1), the same way LineageOS signs its recovery. On the owner's path the stock `vbmeta` stays, so the signature isn't what lets it boot (the unlocked bootloader is). Matching Lineage's image keeps the one variable we test to kernel + ramdisk. There is no `SEANDROIDENFORCE` trailer in Lineage's image, so we add none.
 - Pinned tools: AOSP `mkbootimg` `d2bb0af5`, `libufdt` `9b70f594`, `avb` `76117860`. They run with `python3 -E -s` (not `-I`: mkbootimg imports its own modules).
-- Gates: base image hash; kernel artifacts' `SHA256SUMS`; ramdisk must be gzip (or legacy lz4): zstd and xz are refused (4.19 can't unpack zstd, board T2.3); payload + 64 KiB must fit the partition; output exactly partition-sized; `avbtool verify_image` passes.
+- Gates: base image hash; kernel artifacts' `SHA256SUMS`; ramdisk main archive must be gzip (or legacy lz4), optionally after uncompressed early cpio segments (see below): zstd is refused because 4.19 can't unpack it; xz, lzma, bzip2 and lzo are refused because gzip is the agreed format (board T2.3; this config has `RD_XZ=y`, so xz is a policy choice, not a kernel limit); payload + 64 KiB must fit the partition; output exactly partition-sized; `avbtool verify_image` passes.
 
 Results on the server:
 
@@ -245,6 +245,20 @@ Results on the server:
 | Trial `repack`: T3.6 kernel (`a2910858…`) + our DT tables + Lineage's own ramdisk as a stand-in | OK: 63 647 744-byte payload, AVB verifies, `artifacts/recovery-20270101T151126Z/`. **Server-only smoke test, not for flashing**: Android's init in that ramdisk is unlikely to accept our `selinux=0` command line |
 
 **Initramfs budget for OS-Build (T2.3):** with the current 43 419 664-byte kernel, the ramdisk may be at most **23 367 680 bytes (~22.3 MiB)**. That is 69 009 408 minus the header page, the page-padded kernel, recovery DTBO (1 810 432) and DTB (342 016), minus 64 KiB for the AVB footer. Lineage's own ramdisk is 18.1 MB (lz4).
+
+**Early cpio segments (2027-01-01, from OS-Build 6445229).**
+- **What OS-Build produces.** initramfs-tools 0.148 can write an uncompressed newc cpio ("070701") in front of the gzip main archive. It holds files that are already compressed (`*.ko.xz`, microcode). OS-Build's stand-in kernel export is 11 066 201 bytes: a 534 528-byte cpio, then 10 531 673 bytes of gzip.
+- **4.19 unpacks this.** `init/initramfs.c` `unpack_to_rootfs()` at our pin `0d6cd86e` handles it:
+  - a `'0'` at a 4-aligned offset starts an uncompressed cpio;
+  - NUL padding is skipped;
+  - every other segment goes to `decompress_method()`, so archives of mixed compression can follow each other.
+- **The one condition.** After a cpio trailer, the next archive must start at a 4-aligned offset. Otherwise `do_reset()` stops with "broken padding".
+- **The repack's check.** `scripts/device-ramdisk-segments.py` walks the file the same way. It logs each segment (`cpio 0 534528; gzip 534528 10531673` for the stand-in file), refuses a misaligned archive, refuses a cpio-only file, and applies the rules above to the main archive.
+- **Tests.** `scripts/device-test-ramdisk-segments.sh` passes 10/10:
+  - accepted: gzip alone, one early cpio + gzip, two early cpio + gzip;
+  - refused: early cpio + zstd, early cpio + xz, zstd alone, cpio alone, misaligned gzip, truncated cpio.
+- **End to end.** A full repack with an early cpio in front of our debug initramfs passed, and an early cpio + zstd ramdisk was refused.
+- **Expected for the real y2s export:** the y2s kernel is built with no modules (`=m` turned into `=y`, T3.6), so it should have no early segment, or only a tiny one (microcode doesn't apply on arm64). OS-Build will confirm once a y2s export exists. The early segment counts against the 23 367 680-byte budget like everything else.
 
 ## Safety plan (updated)
 
