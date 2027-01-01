@@ -29,4 +29,4 @@ https://github.com/auwalrg8/phonenode-os
 
 ## Notes
 - Numbers from `docs/progress/2027-01-01-m1-umbrelos-boots-in-qemu.md`.
-- Attach: `docs/build/01-t14-umbrelos-ui.png`. It shows the Umbrel logo, so the text must say it's stock umbrelOS.
+- Attach: `social/x/graphics/03-m1-boots.png` (local only, not in git). It contains the Umbrel logo in the screenshot, so the text must say it's stock umbrelOS. Optional second image: `social/x/graphics/04-roadmap.png`.

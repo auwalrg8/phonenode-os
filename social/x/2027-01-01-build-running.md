@@ -34,4 +34,4 @@ https://github.com/auwalrg8/phonenode-os
 
 ## Notes
 - Numbers are from `docs/build/03-device.md` and `docs/hardware.md`.
-- Attach: a screenshot of the build log or the kernel-requirements checker output (no IPs or serials).
+- Attach: `social/x/graphics/02-s20-plan.png` (local only, not in git).
