@@ -1,6 +1,6 @@
 # M1: Build stock arm64 umbrelOS and boot it in QEMU
 
-> Status: **T1.2 done (build plan, nothing built yet).** T1.1 (server access) blocked. Owner: OS-Build session.
+> Status: T1.2 plan done, T1.1 server specs recorded. **T1.3 blocked: no safe arm64 emulation on the shared server** (see Finding). Owner: OS-Build session.
 
 ## Goal
 Reproduce Umbrel's own generic arm64 build from `upstream/umbrel` at the pinned commit, and boot it in QEMU on the test server.
@@ -19,14 +19,38 @@ Reproduce Umbrel's own generic arm64 build from `upstream/umbrel` at the pinned 
 
 ## Test server
 
+Checked 2027-01-01 (section 0 of `scripts/os-server-prereqs.md`, read-only, no sudo):
+
 | Field | Value |
 |---|---|
-| OS | Ubuntu (version TBD, T1.1) |
-| CPU arch | TBD. x86_64 means arm64 runs under QEMU emulation (slow). aarch64 means native build and KVM. |
-| KVM | TBD (`ls -l /dev/kvm`) |
-| RAM / free disk | TBD |
+| OS / kernel | Ubuntu 22.04.5 LTS, kernel 5.15.0-204-generic |
+| CPU arch | **x86_64**, 16 cores. arm64 must be emulated. |
+| KVM | `/dev/kvm` present (group `kvm`, our user isn't in it). x86 guests only, so it can't accelerate arm64. |
+| RAM | 125 GiB total, about 71 GiB available (**shared**, other users' workloads) |
+| Free disk | 501 GB on `/` (Docker root `/var/lib/docker` is on `/`) |
+| Docker | 29.10.0, buildx v0.39.1, default builder BuildKit v0.35.0, overlayfs, cgroup v2. Our user is in `docker`. |
+| LXD | 5.0.13 installed but **not initialised** (no storage pool), so unusable without `lxd init` |
+| Tools | git, tmux, flock, realpath, nice, ionice present. **`qemu-system-aarch64`, `qemu-img` and AAVMF missing.** |
+| binfmt_misc | `arm64_dyn`, `arm64_exe`, `arm_dyn`, `arm_exe` → `/system/bin/ndk_translation_program_runner_binfmt_misc_arm64`, flags `P` (**no `F`**). No `qemu-aarch64`. |
 
 No IPs or hostnames here. The server is reached with the SSH alias `phonenode-server`.
+
+### Finding: arm64 emulation isn't available here, and must not be added host-wide (T1.3 blocked)
+
+- `docker run --rm --platform linux/arm64 alpine uname -m` fails with `exec /bin/uname: no such file or directory`. The registered arm64 interpreter is Android's NDK translation runner. It only exists *inside* Android containers, and without the `F` flag the kernel looks for it in each container's own filesystem.
+- The server runs **52 `redroid/redroid` (Android-in-Docker) containers**. These handlers are how those containers run ARM apps on x86, so they're live and belong to another workload.
+- Registering QEMU handlers on the host (`tonistiigi/binfmt --install arm64`, which upstream `build.sh` would do automatically as `--install all`, or `qemu-user-static`) adds a second arm64 entry, and the newest matching entry usually wins. That would **likely take over arm64 execution inside all redroid containers**. Under the shared-server rules that's off the table. `scripts/os-build-arm64.sh` already refuses to let `build.sh` do it.
+- Rugix Bakery (the disk-image step) also runs arm64 commands in the image (`apt-get install fdisk parted`), so the image step needs arm64 emulation too, not only the Docker build.
+- Kernel 5.15 has no per-namespace binfmt_misc (that arrived in 6.7), so it can't be scoped to our user.
+
+Options that don't touch the host's binfmt (decision for Lead/owner):
+
+| Option | How | Host changes | Notes |
+|---|---|---|---|
+| **A. Native arm64 machine** (recommended) | cloud arm64 VM (Ampere/Graviton class) or any arm64 box, ≥ 8 cores, 16–32 GB, 150 GB disk | none here | fastest build (no emulation), and KVM for T1.4. Costs money |
+| **B. Our own x86 VM on this server, QEMU run from a Docker container** | run `qemu-system-x86_64 -enable-kvm` inside a container with `--device /dev/kvm`, capped with `--cpus`/`--memory`. Boot an Ubuntu cloud image, register binfmt **inside the VM only** and build there | none (uses docker-group rights, no sudo, no packages) | the VM has its own kernel, so its binfmt can't affect redroid. The same containerised QEMU could also run the arm64 TCG boot for T1.4 without installing `qemu-system-arm` on the host. Uses shared CPU/RAM, so it needs a cap |
+| C. LXD VM | `lxd init` + `lxc launch --vm` | **yes**: storage pool, `lxdbr0` bridge/NAT next to Docker and redroid networking | more invasive than B |
+| ~~D. Host binfmt~~ | ~~`binfmt --install arm64`~~ | host-wide | **rejected**: would likely break the redroid containers |
 
 ---
 

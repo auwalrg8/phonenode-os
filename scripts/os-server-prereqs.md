@@ -47,6 +47,8 @@ The arm64 `RUN` steps of the Dockerfile execute arm64 binaries. On an x86_64 hos
 
 Check first: if `/proc/sys/fs/binfmt_misc/qemu-aarch64` already exists, someone already registered it. Don't register it again.
 
+> 🛑 **Current test server: don't do this section at all** (checked 2027-01-01). The host already has `arm64_*`/`arm_*` handlers pointing to Android's NDK translation runner, used by about 52 running `redroid` containers belonging to another workload. A QEMU arm64 handler would likely take over arm64 execution inside those containers. Build in an isolated VM or on a native arm64 machine instead: see "Finding" in `docs/build/01-umbrelos-arm64-qemu.md`. Cat every existing handler in `/proc/sys/fs/binfmt_misc/` before adding one on any shared host.
+
 **Option A (recommended, nothing installed, gone after reboot):** the exact pinned image upstream `build.sh` uses, but **arm64 only**. `build.sh` would install *all* architectures.
 ```bash
 sudo docker run --privileged --rm \
