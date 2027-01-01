@@ -9,7 +9,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T0.3 | Kickoff X post | Owner | todo | draft in `social/x/` |
 | T1.1 | Get SSH key access to the test server; record specs (arch, KVM, RAM, disk) | OS-Build | doing | key access works 2027-01-01. x86_64, 16 cores, Docker + buildx present, arm64 binfmt already registered, no qemu-system-aarch64 |
 | T1.2 | Read upstream `packages/os` build (build.sh, Dockerfile, vm.sh); write a build plan in docs/build/01 | OS-Build | done | f91a420: plan in docs/build/01 |
-| T1.3 | Build stock generic arm64 umbrelOS on the server | OS-Build | doing | owner chose option B 2027-01-01: isolated x86 KVM VM on the server (containerised QEMU, 8 vCPU / 32 GB cap). Host binfmt is forbidden (it would break redroid) |
+| T1.3 | Build stock generic arm64 umbrelOS on the server | OS-Build | doing | build running since 2027-01-01T13:57Z in the isolated VM. Owner chose option B: isolated x86 KVM VM on the server (containerised QEMU, 8 vCPU / 32 GB cap). Host binfmt is forbidden (it would break redroid) |
 | T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | todo | |
 | T1.5 | Draft scripts/os-build-arm64.sh and scripts/os-vm-arm64.sh (TCG fallback, no sudo, 127.0.0.1-only ports) | OS-Build | done | 9f36a3e, dry-run tested on Windows only |
 | T2.1 | Design `-phone` variant without editing the submodule | OS-Build | todo | after M1 |
