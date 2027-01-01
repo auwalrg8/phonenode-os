@@ -1,25 +1,208 @@
 # M1: Build stock arm64 umbrelOS and boot it in QEMU
 
-> Status: not started. Owner: OS-Build session.
+> Status: **T1.2 done (build plan, nothing built yet).** T1.1 (server access) blocked. Owner: OS-Build session.
 
 ## Goal
 Reproduce Umbrel's own generic arm64 build from `upstream/umbrel` at the pinned commit, and boot it in QEMU on the test server.
 
-## Test server
+## Pinned upstream
+
 | Field | Value |
 |---|---|
-| OS | Ubuntu (version TBD) |
-| CPU arch | TBD (x86_64 → arm64 runs under QEMU TCG emulation, slow; aarch64 → KVM) |
-| KVM | TBD (`ls /dev/kvm`) |
+| Submodule | `upstream/umbrel` (getumbrel/umbrel) |
+| Commit | `661230d1d43a04e73f9d3a611b590e7a518d344f` (2026-12-24, "Merge the README picture fix") |
+| Debian | trixie, base image `debian:trixie-20261123@sha256:3cda3ca4…`, apt snapshot `20261201` |
+| Kernel | `linux-image-arm64` from trixie-backports snapshot `20261201T000000Z` (Linux 7.3) |
+| BuildKit | `moby/buildkit:v0.34.1` (pinned by digest in `build.sh`) |
+| Rugix Bakery | `ghcr.io/rugix/rugix-bakery` v0.9.4 (pinned by digest), rugix-ctrl v1.3.2 |
+| Node | 26.15.1 (UI build + umbreld runtime) |
+
+## Test server
+
+| Field | Value |
+|---|---|
+| OS | Ubuntu (version TBD, T1.1) |
+| CPU arch | TBD. x86_64 means arm64 runs under QEMU emulation (slow). aarch64 means native build and KVM. |
+| KVM | TBD (`ls -l /dev/kvm`) |
 | RAM / free disk | TBD |
 
-## Upstream entry points
-- `upstream/umbrel/packages/os/build.sh`: builds images
-- `upstream/umbrel/packages/os/umbrelos.Dockerfile`: rootfs definition (`BASE_VARIANT`, `TARGETARCH`)
-- `upstream/umbrel/packages/os/vm.sh`, `qemu-machines.conf`: run images in QEMU
+No IPs or hostnames here. The server is reached with the SSH alias `phonenode-server`.
 
-## Steps
-_To be filled in by OS-Build with exact, tested commands._
+---
+
+# Build plan (T1.2)
+
+This section is based on reading the upstream source at the pinned commit. **Nothing here has been run yet.** T1.3 and T1.4 will replace the estimates with measured numbers.
+
+## 1. How the upstream build works
+
+`packages/os/build.sh` runs in two phases:
+
+1. **Root filesystem (Docker BuildKit).** `build_root_fs arm64` runs
+   `docker buildx build --platform linux/arm64 --build-arg BASE_VARIANT="" --file umbrelos.Dockerfile --target umbrelos --output type=tar,dest=build/umbrelos-root-arm64.tar ../../`.
+   The build context is the whole repo root (`../../`), because the image includes `packages/umbreld` and `packages/ui`.
+2. **Disk image and update bundle (Rugix Bakery).** `build_rugix_artifacts` hard-links the tar into `rugix/build/umbrelos-root/`. It then runs the Rugix Bakery container (`--privileged`, `-v /dev:/dev`, using loop devices) to bake system `umbrelos-arm64` into a GPT disk image, and to build a `.rugixb` A/B update bundle.
+
+Mender artifacts and the Pi 4 image are off by default (`SKIP_MENDER_ARTIFACTS=true`, `SKIP_PI4=true`). For arm64 only, use `SKIP_AMD64=true SKIP_PI=true`, which is the same as `npm run build:arm64` in `package.json`.
+
+### Dockerfile stages (`umbrelos.Dockerfile`)
+
+| Stage | Runs on | What it does | Cost on an x86 server |
+|---|---|---|---|
+| `source` | build platform (native) | copies ui/umbreld/overlay, normalises modes and mtimes | cheap |
+| `ui-build` | native | `npm ci && npm run build` of `packages/ui` (4 GiB Node heap) | moderate, native |
+| `bundled-images` | native | skopeo pulls the arm64 `ghcr.io/getumbrel/tor` image | cheap |
+| `zfs-dkms-build` | native | rebuilds trixie `zfs-dkms` 2.3.9 with Linux 7.3 patches (arch-independent source deb) | moderate, native |
+| `umbrelos-base` | **target (arm64, emulated)** | apt: kernel, headers, initramfs-tools, firmware, zfsutils, **DKMS compiles the ZFS module for arm64** | **high**: a kernel-module compile under qemu-user |
+| `watchman-build` | target (emulated) | Homebrew bottle install of watchman, patchelf | moderate (git + Ruby under emulation) |
+| `avahi-build` | target (emulated) | rebuilds Debian avahi with an IPv6 DAD patch | moderate to high (C compile emulated) |
+| `litert-lm-build` | target (emulated) | builds **Dawn** (large C++ project, ninja) and **LiteRT-LM with Bazel** (JVM) from source | **very high, risk of failure**: Bazel/JVM under qemu-user is slow and known to be flaky |
+| `umbrelos` | target (emulated) | `FROM umbrelos-base${BASE_VARIANT}`. Installs network/avahi/bluez, libvirt + QEMU (Umbrel Machines), Docker 29 (checksum-pinned debs), Node, kopia, rclone, yq, ONNX runtime, transcribe.cpp, watchman, umbreld (`npm clean-install`). Copies the overlay, runs `update-initramfs -u -k all`, cleans up, moves `/var/log` and `/home` to `/data/umbrel-os` | high (lots of dpkg work emulated) |
+
+`umbrelos-base-pi` (Raspberry Pi) is only used when `BASE_VARIANT=-pi`. It shows the pattern M2 follows: the variant stage replaces only the kernel, firmware and bootloader layer, and the `umbrelos` stage is shared.
+
+## 2. Prerequisites on the server
+
+| Need | Why | Check | Needs sudo? |
+|---|---|---|---|
+| Docker Engine with the buildx plugin | phase 1, and Rugix Bakery runs in Docker | `docker buildx version` | install: yes. Use: the user must be in the `docker` group, which is effectively root |
+| Privileged containers allowed | `binfmt --install all` and Rugix Bakery (`--privileged -v /dev:/dev`, loop devices) | `docker run --rm --privileged alpine true` | no, once Docker works |
+| binfmt_misc handlers for arm64 | cross-arch RUN steps on an x86 host | `build.sh` installs them with pinned `tonistiigi/binfmt` if `docker run --platform linux/arm64 alpine true` fails | no (it's a privileged container), but it changes **host-wide** kernel binfmt state: ask the owner first |
+| git | `build.sh` takes `SOURCE_DATE_EPOCH` and the release name from `git log`/`git rev-parse` | `git --version` | maybe |
+| `qemu-system-aarch64` + `qemu-utils` | T1.4 boot | `qemu-system-aarch64 --version` | install: yes (`qemu-system-arm qemu-utils`) |
+| arm64 UEFI firmware | T1.4 boot (`/usr/share/AAVMF/AAVMF_CODE.fd`) | `ls /usr/share/AAVMF` | install: yes (`qemu-efi-aarch64`) |
+| Outbound HTTPS | snapshot.debian.org, download.docker.com, nodejs.org, github.com, ghcr.io, registry.npmjs.org, nvidia (amd64 only) | | no |
+
+Ask the owner before installing any of these. Don't install them without approval.
+
+**Resource estimates (unverified, to be measured in T1.3):**
+- **Disk:** at least **100 GB free** recommended. Roughly: BuildKit cache and layers 30–60 GB (LiteRT-LM/Dawn/Bazel trees are large, though they're deleted inside the stage), the root tar "several GB" (upstream comment), the raw disk image about 9.3 GiB (256M + 512MiB + 512M + 8GiB partitions), the `.rugixb` bundle a few GB (uncompressed in dev builds), plus the Rugix cache volume `rugix-build-cache`.
+- **RAM:** 16 GB or more recommended. The UI build alone asks for a 4 GiB Node heap, and Dawn/Bazel link steps are memory-hungry. Under emulation, less RAM mostly means OOM kills in `litert-lm-build`.
+- **Time:** native arm64 host: probably 1–3 h for a cold build. x86_64 host under qemu-user: **probably 6–12+ h** cold, dominated by `litert-lm-build`, `umbrelos-base` (ZFS DKMS) and `avahi-build`. Rebuilds with a warm BuildKit cache are much faster, as long as the `umbrelos.Dockerfile` inputs don't change.
+
+## 3. Exact command sequence (to run in T1.3)
+
+Everything lives in `~/phonenode/os-build/` on the server. Our GitHub repo isn't public yet (T0.2), so M1 clones upstream directly at the pinned commit. That's equivalent to our submodule, and it keeps our repo out of the server until Lead decides otherwise.
+
+```bash
+# --- on the server (ssh phonenode-server) ---
+set -euo pipefail
+mkdir -p ~/phonenode/os-build && cd ~/phonenode/os-build
+
+# 0. Record specs for T1.1 (paste into the table above, no IPs)
+uname -m; lsb_release -ds; nproc; free -h; df -h ~; ls -l /dev/kvm || true
+docker version --format '{{.Server.Version}}'; docker buildx version
+
+# 1. Source at the pinned commit (full clone: build.sh reads git history for SOURCE_DATE_EPOCH)
+git clone https://github.com/getumbrel/umbrel.git umbrel
+git -C umbrel checkout --detach 661230d1d43a04e73f9d3a611b590e7a518d344f
+git -C umbrel log -1 --format='%H %ct'   # %ct = SOURCE_DATE_EPOCH build.sh will use
+
+# 2. Build generic arm64 (root fs + Rugix image + bundle), logging everything
+cd umbrel/packages/os
+time ( SKIP_AMD64=true SKIP_PI=true SKIP_CACHE_EXPORT=true ./build.sh ) 2>&1 | tee ~/phonenode/os-build/build-arm64-$(date -u +%Y%m%dT%H%M%SZ).log
+
+# 3. Check outputs
+ls -lh build/
+sha256sum build/umbrelos-arm64.img build/umbrelos-arm64.update | tee ~/phonenode/os-build/SHA256SUMS-arm64
+```
+
+Notes on the flags:
+- `SKIP_CACHE_EXPORT=true` drops `--cache-to type=gha,...`. Outside GitHub Actions there's no Actions cache token, so exporting to `type=gha` is expected to fail the build. `--cache-from type=gha` should only warn and carry on. **Verify in T1.3.** If `--cache-from` also errors, we need our own wrapper script (see below).
+- `build.sh` creates and keeps a buildx builder named `umbrelos-buildkit-v0.34.1`. Leave it in place so the cache survives between attempts.
+- With no release argument, `build.sh` makes a **dev** build: release name `<git-hash>-<epoch>`, bundle compression disabled. That's what we want for M1.
+- `build.sh` wipes `rugix/.rugix`, `rugix/build` and `build/umbrelos-root-*.tar` on exit (`cleanup_os_build_intermediates`). Set `SKIP_OS_BUILD_CLEANUP=true` if we want to keep the root tar for inspection or for M2 experiments.
+- Use `tmux`/`nohup` for the build. It takes hours and must survive an SSH disconnect.
+
+**Fallback wrapper (`scripts/os-build-arm64.sh`, to write in T1.3 if needed).** `build.sh` hardcodes its buildx flags, so it can't take extra args. If we need to change buildx flags (drop `type=gha` entirely, add `--build-context` overrides, use a local cache), the wrapper will:
+1. run the same `docker buildx build ... --target umbrelos --output type=tar,dest=build/umbrelos-root-arm64.tar ../../` with our flags, then
+2. call `SKIP_ROOTS=true SKIP_AMD64=true SKIP_PI=true ./build.sh` to do only the Rugix phase from that tar.
+
+### Stages we may want to skip or cache
+
+| Stage | Option | Impact |
+|---|---|---|
+| `litert-lm-build` | Override it with a BuildKit named context: `--build-context litert-lm-build=<dir or docker-image://…>`. BuildKit replaces a same-named stage with the named context, so **no Dockerfile edit** is needed. Either feed it a stub dir containing `opt/litert-lm/` (the library search feature won't work), or build the stage once (e.g. on any arm64 machine) and reuse it as an image. | Embeddings/semantic search (`umbrel-embeddings-*` units) can't run with a stub. Boot, UI, app store and Docker are unaffected. This is a **documented deviation from stock** and must be recorded if used. |
+| `avahi-build`, `watchman-build` | Let the BuildKit cache keep them after the first success | none |
+| `umbrelos-base` (ZFS DKMS) | Keep it cached. Changes to it invalidate everything downstream | none for M1 |
+| Whole build | Build on a native arm64 host (cloud arm64 VM or an arm64 server) | Fastest and most reliable. Owner decision (cost) |
+
+**Recommendation:** try the full stock build first (M1 should be "our own build of stock"). If `litert-lm-build` hasn't finished in about 6 h, or it fails under emulation, stop and ask Lead/owner whether to (a) use a native arm64 builder, or (b) use the named-context override and record the deviation.
+
+## 4. What build.sh outputs (arm64)
+
+| File | What |
+|---|---|
+| `build/umbrelos-root-arm64.tar` | the full root filesystem from the `umbrelos` stage (intermediate, deleted on exit unless `SKIP_OS_BUILD_CLEANUP=true`) |
+| `build/umbrelos-arm64.img` | raw GPT disk image, Rugix target `generic-grub-efi` |
+| `build/umbrelos-arm64.update` | Rugix update bundle (renamed from `.rugixb`), for OTA/A-B updates |
+| `build/umbrelos-arm64.update.hash` | bundle hash for the signed release manifest (`hash-update-bundle.sh`) |
+
+### Disk image layout (as built, `rugix/rugix-bakery.toml`)
+
+| # | Role | Size | FS | Notes |
+|---|---|---|---|---|
+| 1 | `config` (EFI system partition) | 256M | FAT32 | Rugix's GRUB first stage, `umbrel.yaml` config |
+| 2 | `boot` (boot-a) | 512MiB | ext4 (fixed UUID) | `vmlinuz`, `initrd.img`, second-stage `grub.cfg` (from `umbrelos-boot` recipe) |
+| 3 | (boot-b) | 512M | empty | |
+| 4 | `system` (system-a) | 8GiB | ext4, no journal, fixed UUID | read-only root fs |
+
+### First boot: Rugix repartitions (`setup-rugix/files/bootstrapping.toml`)
+On first boot, rugix-ctrl (which runs as init before systemd) grows the layout to:
+`EFI 256M | boot-a 512MiB | boot-b 512MiB | system-a 10GiB | system-b 10GiB | data (rest, ext4, label "data", -m 0.5)`.
+The `data` partition is persisted at `/data` and holds Docker, logs, home and app data (see `overlay/etc/fstab`, which bind-mounts `/data/umbrel-os/...`). So the **boot disk must be much bigger than the image**. `vm.sh` uses a 64G qcow2 overlay on top of the raw image. If the data mount fails, Rugix boots with in-memory state and umbreld shows recovery mode (`fail-on-mount-error = false`).
+
+Boot chain (generic arm64): UEFI → GRUB on `config` (Rugix A/B selector) → `boot-X/grub.cfg` → `linux /vmlinuz console=ttyS0 console=tty1 loglevel=3 panic=5 ${rugpi_bootargs}` + `initrd.img` → rugix-ctrl init (mounts system-X read-only, overlay, `/data`) → systemd → `umbrel.service` (umbreld on :80).
+
+## 5. How vm.sh boots arm64
+
+From `vm.sh boot --arch arm64` (or an image named `*arm64*`):
+- **Firmware:** UEFI via pflash. It looks in order for Homebrew edk2, then `/usr/share/AAVMF/AAVMF_CODE.fd` + `AAVMF_VARS.fd`, then `/usr/share/qemu-efi-aarch64/QEMU_EFI.fd`. The vars are copied to `vm-state/uefi-vars-arm64.fd`.
+- **Machine:** `-machine virt,gic-version=3`, 4 cores, 2048 MiB, `-nographic`, serial on stdio, QMP socket in `vm-state/`.
+- **Disk:** a qcow2 overlay `vm-state/overlay-arm64.qcow2` (64G) backed by the raw image. The default device `umbrel-pro` attaches it as virtio-blk ("eMMC").
+- **Network:** user-mode `virtio-net-pci` with `hostfwd` 127.0.0.1:2222→22 and 127.0.0.1:8080→80.
+- **Device profile:** SMBIOS type-1 strings. `umbrel-pro` / `umbrel-home` pretend to be Umbrel hardware. **`nas` = `manufacturer=Generic,product=NAS`** plus virtio-blk boot, which is the right profile for a generic test and doesn't impersonate Umbrel products.
+- **Acceleration:** on **Linux, arm64 always gets `-enable-kvm -cpu host` and runs QEMU under `sudo`.** There's no TCG fallback on Linux (only macOS falls back to TCG). **So `vm.sh` can't boot arm64 on an x86_64 Linux server**, and on an arm64 server it needs sudo.
+
+### Our launcher for T1.4: `scripts/os-vm-arm64.sh` (to write)
+A small script in our paths that runs the same QEMU command as `vm.sh`, with these changes:
+- `-accel tcg,thread=multi -cpu max` when `/dev/kvm` is missing or the host isn't aarch64. Otherwise `-enable-kvm -cpu host`, **without sudo** (the user needs `kvm` group access instead).
+- `nas` SMBIOS profile, virtio-blk boot disk, 4 cores, **4096 MiB** (TCG + Docker + umbreld need headroom), 64G overlay.
+- State in `~/phonenode/os-build/vm-state` (`VM_STATE_DIR`), serial log to a file.
+- Ports bound to 127.0.0.1 only. We reach the UI from the laptop with `ssh -L 8080:127.0.0.1:8080 phonenode-server`, then open `http://localhost:8080`.
+
+Expect a TCG first boot (Rugix repartition, first systemd boot, umbreld start) to take **several minutes to tens of minutes** on x86. Measure it in T1.4.
+
+**Console caveat:** `grub.cfg` hardcodes `console=ttyS0`. On QEMU `virt` the UART is `ttyAMA0` (PL011), so kernel/systemd output may not show on the serial console after GRUB. Debian kernels often pick the UART up from ACPI SPCR anyway. If the screen stays blank, rely on the SSH/HTTP port forwards and `journalctl` inside the VM rather than patching the image. Note it in results.
+
+## 6. What ties the image to generic hardware (input for M2 / T2.1)
+
+| Item | Where | Generic-hardware tie | For `-phone` |
+|---|---|---|---|
+| Debian kernel `linux-image-arm64` + `linux-headers-arm64` (backports 7.3) | `umbrelos-base` | generic EFI arm64 kernel, modules in `/lib/modules` | **drop.** The phone kernel and modules come from `device/` |
+| `initramfs-tools` + `update-initramfs -u -k all` | `umbrelos-base`, last part of `umbrelos` | initramfs built per installed kernel. Overlay adds `init-top` scripts (`umbrel-lowercase-partuuid`, `umbrel-ttm-memory-limit`) and udev rules that must be in early boot | keep initramfs-tools installed so the final stage's `update-initramfs` doesn't fail (with no kernel, `-k all` should do nothing: **verify**). Build the phone initramfs with the phone's modules, or use an external initramfs |
+| Firmware: `firmware-linux`, `-intel-graphics`, `-intel-misc`, `-mediatek`, `-nvidia-graphics` (+ amd64 extras) | `umbrelos-base` | PC GPUs/Wi-Fi | drop. Add the phone's firmware (Wi-Fi, modem, GPU) from `device/` in M4 |
+| ZFS: rebuilt `zfs-dkms` + `zfsutils-linux`, `overlay/etc/modprobe.d/zfs.conf`, `zgenhostid` | `zfs-dkms-build`, `umbrelos-base`, cleanup step | DKMS module built for the Debian kernel. umbreld uses ZFS for RAID/multi-disk storage | drop DKMS (no headers to build against). **Check whether umbreld needs `zfsutils` at runtime** or handles it missing. The final stage guards `zgenhostid` with `command -v` |
+| NVIDIA driver, container toolkit, CDI masks | `umbrelos-base`, `umbrelos` | amd64 only (`TARGETARCH` guard) | none on arm64 |
+| Microcode | `umbrelos-base` | amd64 only | none |
+| Bootloader: Rugix `generic-grub-efi` target, `umbrelos-boot` recipe (copies `/vmlinuz`, `/initrd.img`, `grub.cfg`), EFI `config` partition | `rugix/` | UEFI + GRUB A/B | **replace.** The phone bootloader (Samsung `boot.img`: kernel + DTB + ramdisk) does the kernel handover. The A/B slot choice and `rugpi_bootargs` must come from the kernel cmdline or the initramfs instead of GRUB |
+| Rugix A/B + data partition (`bootstrapping.toml`: repartitions the boot disk on first boot) | `setup-rugix` recipe | assumes it owns a whole GPT disk | **dangerous on a phone.** It must never repartition eMMC/UFS holding Samsung partitions. M2/M3 need a different bootstrapping config (existing partition or image file as `data`, no repartition) |
+| Mender legacy (`setup-rugix-mender`, patched `/sbin/init`) | `rugix/` | amd64 legacy devices only | not used |
+| ACPI: `acpid`, power-button/lid configs, `umbrel-ttm-memory-limit` | `umbrelos`, overlay | ACPI events | phones use device-tree, not ACPI. Harmless but dead; power key needs evdev handling later |
+| SMBIOS/DMI: `dmidecode`, umbreld device detection (SMBIOS product / DT model) | `umbrelos`, umbreld | identifies Umbrel Home/Pro/Pi | phone reports a DT model, so umbreld should treat it as a generic device. **Check umbreld's detection code** |
+| Umbrel Machines: libvirt, `qemu-system-x86`/`-arm`, OVMF/AAVMF, swtpm, snd-aloop audio | `umbrelos`, overlay | needs KVM for usable speed | keep for now (userland). Candidate for slimming (over 1 GB) later |
+| `serial-getty` skip-missing-UART drop-in, `console=ttyS0` | overlay, `grub.cfg` | PC UART naming | phone cmdline sets its own console |
+
+**M2 approach this implies (for T2.1, not decided yet):** add a `umbrelos-base-phone` stage that uses the same Debian base, `initialize.sh`, no-DKMS-signing and no kernel/firmware/ZFS-DKMS. Then build with `BASE_VARIANT=-phone`, supplying that stage **without editing the submodule**, via either:
+- `--build-context umbrelos-base-phone=docker-image://phonenode/umbrelos-base-phone:<tag>` (a stage name missing from the Dockerfile resolves to the named context), built from our own `os/umbrelos-base-phone.Dockerfile`, or
+- a generated copy of the Dockerfile with a patch from `os/patches/` applied at build time, outside the submodule.
+
+The named-context route needs no patch maintenance and is the first thing to test in T2.1. Either way the output is the root tar, and we skip the `generic-grub-efi` Rugix image: M2 boots it with QEMU `-kernel/-initrd/-append`.
+
+---
+
+## Steps (measured)
+_To be filled in during T1.3/T1.4 with the exact commands as actually run._
 
 ## Results
 _Build time, image size, boot time, screenshot, problems._
