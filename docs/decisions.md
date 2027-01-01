@@ -1,0 +1,18 @@
+# Decision log
+
+Newest first. Each entry: what was decided, why, and who decided (owner or Lead, under delegated authority).
+
+| Date | Decision | Why | By |
+|---|---|---|---|
+| 2027-01-01 | Lead makes project decisions while the owner is away. Irreversible or public actions still wait for the owner: unlocking or flashing phones, deleting on the shared server, posting on X | Keep the work moving without risking data, devices or other people's workloads | Owner |
+| 2027-01-01 | Phone image hostname `phonenode` (`phonenode.local`). umbrelOS UI, credentials flow and apps unchanged | Avoid colliding with a real Umbrel on the same LAN, and keep umbrelOS stock | Lead |
+| 2027-01-01 | Keep Umbrel Machines in the first phone image | Stock userland until the phone boots; slim down later | Lead |
+| 2027-01-01 | First phone builds are single-slot without Rugix bootstrapping. Root is found by `root=PARTLABEL=phonenode-root` | Rugix's first boot repartitions the boot disk, and it needs GRUB or Pi tryboot, which Samsung phones lack | Lead |
+| 2027-01-01 | umbrelOS rootfs lives on a **microSD card**. Test boots go through the **recovery** partition; `boot` stays Android | Nothing on internal Android storage is touched, and a normal reboot returns to Android | Lead |
+| 2027-01-01 | Start on the **downstream 4.19 kernel** (LineageOS universal9830 source plus our Kconfig fragment). Mainline is phase 2 | Mainline has no Exynos 990 UFS, PMIC, Wi-Fi or UART drivers and no y2s device tree. Downstream needs only Kconfig toggles | Lead (from Device-Kernel's T3.3 report) |
+| 2027-01-01 | SELinux off for the first boot (`selinux=0`, SELINUX_BOOTPARAM), AppArmor later | Simplest path to a first boot | Owner |
+| 2027-01-01 | Document both Lineage Recovery and TWRP; second device is the Galaxy Note 10 Lite | The owner will use more than one Samsung | Owner |
+| 2027-01-01 | Build umbrelOS inside an **isolated x86 KVM VM** on the test server (containerised QEMU, capped at 8 vCPU / 32 GB). Host-wide binfmt is forbidden | The server runs ~52 redroid containers that depend on the host's arm64 binfmt handlers | Owner |
+| 2027-01-01 | Lead pushes reviewed merges to `main` without asking each time | Keep the public repo current for X posts | Owner |
+| 2026-12-31 | Reuse real umbrelOS (UI, umbreld, apps) under PolyForm Noncommercial. The whole repo uses the same licence. Project name **PhoneNode OS**, with a not-affiliated disclaimer | Goal is umbrelOS itself on a phone. The name avoids implying an official Umbrel product | Owner |
+| 2026-12-31 | umbrelOS source pinned as submodule `upstream/umbrel` @ `661230d`, never edited. Changes live in `os/` | Reproducibility and a clean licence boundary | Lead |

@@ -4,7 +4,7 @@
 
 PhoneNode OS is a public, noncommercial experiment: take a spare Android phone with an unlocked bootloader, wipe Android, and boot [umbrelOS](https://github.com/getumbrel/umbrel) on it, with the same UI, app store and Bitcoin node apps you get on an Umbrel Home or a Raspberry Pi. The end goal is a one-step flash.
 
-> **Status:** Milestone 0, repository and plan. Nothing boots yet. Follow along in [docs/progress/](docs/progress/).
+> **Status (2027-01-01):** M1 in progress. The first arm64 umbrelOS build from source is running on our test server, and the Galaxy S20+ (Exynos 990) feasibility report is done. Nothing boots on a phone yet. Follow along in [docs/progress/](docs/progress/). Decisions are in [docs/decisions.md](docs/decisions.md).
 
 > **Not affiliated with Umbrel.** umbrelOS is developed by Umbrel, Inc. and licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). PhoneNode OS is an independent community port. "Umbrel" and "umbrelOS" are used here only to describe what this project runs. See [NOTICE.md](NOTICE.md).
 
@@ -34,10 +34,10 @@ Details: [docs/architecture.md](docs/architecture.md).
 
 | # | Milestone | Status |
 |---|---|---|
-| M0 | Repo, docs, licensing, coordination | in progress |
-| M1 | Build stock arm64 umbrelOS from source, boot in QEMU | planned |
-| M2 | "-phone" build variant with a swappable kernel, boots in QEMU | planned |
-| M3 | Boot on the Samsung test phone (test boot via recovery partition) | planned |
+| M0 | Repo, docs, licensing, coordination | done |
+| M1 | Build stock arm64 umbrelOS from source, boot in QEMU | in progress: build running |
+| M2 | "-phone" build variant with a swappable kernel, boots in QEMU | designed |
+| M3 | Boot on the Galaxy S20+ (test boot via recovery partition, umbrelOS on microSD) | feasibility done, kernel build next |
 | M4 | Usable node: Wi-Fi, USB-OTG SSD, Bitcoin Node syncing | planned |
 | M5 | One-step flash + release images | planned |
 

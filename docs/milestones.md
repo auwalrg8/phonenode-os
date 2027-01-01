@@ -8,7 +8,7 @@ Each milestone ends with: committed code or docs, a progress entry in `docs/prog
 - [x] umbrelOS source pinned as submodule `upstream/umbrel`
 - [x] Architecture, licensing, hardware docs
 - [x] Coordination board and protocol for parallel sessions
-- [ ] Public GitHub repo `phonenode-os`
+- [x] Public GitHub repo `phonenode-os`
 - [ ] Owner posts kickoff on X
 
 ## M1: Stock arm64 umbrelOS in QEMU (test server)
