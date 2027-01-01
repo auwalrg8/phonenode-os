@@ -158,6 +158,46 @@ Bottom line: on 4.19 umbreld and Docker **run**. Two Docker features (CPU pinnin
 | Rugix first-boot bootstrap repartitions the disk it boots from (board T2.2) | With the rootfs on the microSD card, the worst case is a repartitioned SD card, never UFS. Still, ship the phone image without Rugix bootstrapping (single slot) until T2.2 is designed. |
 | EFS / IMEI loss | Never write to `efs`, `sec_efs`, modem, S-Boot or PIT. Back up EFS first (T3.4). |
 
+## T3.6: Building the downstream kernel
+
+Script: [`scripts/device-build-kernel.sh`](../../scripts/device-build-kernel.sh). Tool image: [`device/kernel-builder/Dockerfile`](../../device/kernel-builder/Dockerfile) (Debian bookworm-slim, pinned by digest). Device fragment: [`device/samsung-y2s/y2s-phonenode.config`](../../device/samsung-y2s/y2s-phonenode.config).
+
+| Pin | Value |
+|---|---|
+| Kernel | `LineageOS/android_kernel_samsung_universal9830` @ `0d6cd86ea14b8ff28f9099a4c122cd7d96d71434` (lineage-23.2 HEAD on 2027-01-01) |
+| clang | `LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b` @ `54220fd601050b350b2af7adc913089ebf0e7aed` |
+| gcc-4.9 prebuilt (on PATH, as in the known-good recipe) | `LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9` @ `5e030eafe024784a73cdf47e6936ac0dbfc763dc` |
+
+Config = `exynos9830_defconfig` + `y2s.config` + `phonenode.config` (tiers required, bringup, recommended, with `=m` turned into `=y`) + the y2s fragment, then `olddefconfig`. The LineageOS y2s config has **no modules** (`=m`) at all, so `Image` + DTBs is the whole kernel and the initramfs needs no `/lib/modules`.
+
+Gates (the build stops before compiling if any fails):
+
+1. `CONFIG_LTO_CLANG=y` after `olddefconfig`. Without LTO the image doesn't boot on this device.
+2. `device-check-kconfig.sh`: every `required` line of both fragments is met in the **final** `.config`.
+3. Image ≤ 60 MiB (recovery is 65.8 MiB and also holds the initramfs). Warn above 46 MB (stock ~42.5 MB).
+
+`merge-warnings.txt` lists every requested option that didn't survive `olddefconfig` (for example `EXFAT_FS` and `RD_ZSTD`, which don't exist in 4.19).
+
+Notable config changes versus LineageOS, beyond the Docker/systemd options:
+
+- `FW_LOADER_USER_HELPER` off. LineageOS also forces `FW_LOADER_USER_HELPER_FALLBACK=y`, which hands every firmware request to Android's ueventd. Under Debian nothing answers, and each firmware load would stall until its timeout.
+- `CONFIG_CMDLINE` replaced. `cgroup_disable=pressure` is dropped, and `root=PARTLABEL=phonenode-root rootwait rw selinux=0` etc. are added. The microSD system partition must carry that GPT name (T3.7 and OS-Build).
+- `SECURITY_SELINUX_BOOTPARAM=y`, so `selinux=0` takes effect. AppArmor is built in but inactive until `security=apparmor` (later).
+- `USER_NS=y` (needed by systemd and umbreld's sandbox). The Docker-kernel project left it off, citing Samsung RKP. This tree has no RKP, so the risk is only the usual user-namespace attack surface.
+
+Server run (after Lead review; Docker group rights only, no sudo):
+
+```bash
+# in a checkout of this repo on the server, e.g. ~/phonenode/device/phonenode-os
+scripts/device-build-kernel.sh all --dry-run    # print every step
+scripts/device-build-kernel.sh image
+scripts/device-build-kernel.sh fetch            # ~2-3 GB, network on
+scripts/device-build-kernel.sh build            # --network none, 6 CPUs, 12 GB, nice/ionice idle
+scripts/device-build-kernel.sh status
+```
+
+Outputs in `~/phonenode/device/artifacts/<UTC time>-0d6cd86ea14b/`: `Image`, `dtbs/`, `config`, `System.map`, `kconfig-check.txt`, `merge-warnings.txt`, `merge.log`, `build.log`, `manifest.txt` (pins, toolchain version, cmdline, image size), `SHA256SUMS`.
+
 ## Safety plan (updated)
 
 1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. Exact procedures for Lineage Recovery and TWRP: [`03-device-backup.md`](03-device-backup.md).
