@@ -324,5 +324,32 @@ Fix for later runs: `os-build-arm64.sh --rugix-sudo` sets `GITHUB_ACTIONS=true` 
 
 Notes: the `ssh2` optional crypto binding fails to compile against the bundled Node (`v8::Context::GetIsolate` removed). It is optional and upstream falls back to JS, so this is not a blocker. VM disk 59 GiB used of 193 GiB after the build. Host memory never went under 38 GiB available.
 
+### 2027-01-01: T1.4 boot under QEMU TCG and UI screenshot
+
+On the server **host** (arm64 full-system emulation doesn't use binfmt, so the redroid handlers don't matter). Tool image `phonenode/kvm-builder:2`, container `phonenode-arm64-vm` (labelled, `--cpus 4`, 5 GiB cap, `nice`/`ionice`):
+
+```bash
+cd ~/phonenode/os-build/phonenode-os            # at origin/main 32a17ec
+mkdir -p ~/phonenode/os-build/logs
+scripts/os-kvm-builder.sh fetch                  # scp from the VM, ~85 MB/s, all 3 files "OK" against SHA256SUMS
+scripts/os-kvm-builder.sh boot-arm64             # 21:45:53Z
+# laptop: ssh -N -L 18080:127.0.0.1:8080 phonenode-server
+chrome --headless=new --window-size=1440,900 --virtual-time-budget=30000 --screenshot=t14-ui.png http://127.0.0.1:18080/
+```
+
+| Item | Value |
+|---|---|
+| Image | `~/phonenode/os-build/artifacts/20270101T135711Z/umbrelos-arm64.img` on the server (not committed), booted through a 64G qcow2 overlay in `vm-state/` |
+| VM | `qemu-system-aarch64 -machine virt,gic-version=3 -accel tcg,thread=multi -cpu max -smp 4 -m 4096`, AAVMF UEFI, SMBIOS `Generic NAS`, virtio-blk/net/rng, hostfwd 127.0.0.1:2222→22 and 127.0.0.1:8080→80 only |
+| Boot path | UEFI → GRUB (Rugix `primary/secondary.grubenv` OK) → Debian → `umbrel login:` on serial |
+| **Boot to UI under TCG** | **about 2 minutes**: HTTP 200 on port 8080 at 21:48:02Z; 21:47:28Z still had no answer (30 s polling). Start 21:45:53Z |
+| umbreld | `GET /trpc/system.version` → `{"version":"2.1.1","name":"umbrelOS 2.1.1"}` |
+| Load | VM container ~220% CPU, 4.0 of 5 GiB. Host 36 GiB available |
+
+![umbrelOS onboarding screen, arm64 build under QEMU TCG](01-t14-umbrelos-ui.png)
+
+The screenshot shows upstream umbrelOS's own onboarding screen. It documents the stock build and is not PhoneNode OS branding.
+
 ## Results
-_Build time, image size, boot time, screenshot, problems._
+
+**M1 done (2027-01-01).** Stock umbrelOS 2.1.1 for generic arm64, built from upstream `661230d1` in the isolated KVM build VM (about 7 h cold, one manual end step, fixed in f8c70ea), boots in QEMU TCG on the x86 test server to the web UI in about 2 minutes.
