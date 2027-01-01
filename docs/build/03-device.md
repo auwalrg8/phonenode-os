@@ -126,7 +126,7 @@ Mainline kernels can't be started by S-LK as-is (display trigger, DTBO applicati
 | **`cpu.idle`** (needs 5.15) | `umbrelbackground.slice` (`CPUWeight=idle`) for the photo/video/document indexing models | systemd 257 skips writing `cpu.weight` for idle and logs "Failed to set 'cpu.idle'" (`src/core/cgroup.c`, `cgroup_apply_unified_cpu_idle`). The slice runs at default weight 100 | **Degraded.** Indexing competes with apps for CPU instead of yielding. Upstream's VM test that expects `cpu.idle=1` would fail, but that is a test, not the runtime. |
 | **memory.oom.group** | umbreld sandbox | Added in **4.19**, so available | OK |
 | systemd below its 5.4 "recommended baseline" (pidfd, new mount API, `CLONE_INTO_CGROUP` 5.7) | systemd | `old-kernel` taint, fallback code paths | **Warning.** systemd supports ≥3.15. Fallbacks are less tested upstream. |
-| zstd initramfs (5.9) | Debian initramfs-tools default | Kernel can't unpack it | **Must fix:** `COMPRESS=gzip` (OS-Build item T2.2) |
+| zstd initramfs (5.9) | Debian initramfs-tools default | Kernel can't unpack it | **Must fix:** `COMPRESS=gzip` (OS-Build item T2.3) |
 | Kernel 4.19 EOL | everything | No upstream security fixes since the last 4.19 release. LineageOS/CIP-style backports only | **Risk to accept** for a test/bring-up device, not for a long-running node |
 
 Bottom line: on 4.19 umbreld and Docker **run**. Two Docker features (CPU pinning, pause) return errors if something asks for them, and background indexing is not CPU-deprioritised. None of it blocks M3 ("UI served by the phone").
@@ -155,6 +155,7 @@ Bottom line: on 4.19 umbreld and Docker **run**. Two Docker features (CPU pinnin
 | Samsung drivers expect Android userspace (USB gadget via configfs + Samsung USB notifier, Wi-Fi firmware from `/vendor`, charging) | First boot needs only USB networking. Wi-Fi firmware and the charging behaviour belong in M4. |
 | Heimdall may not work with this model | Use `dd` from the phone as the primary method. Test Heimdall read-only (`print-pit`) before relying on it. Odin as the fallback |
 | 4.19 is EOL | Acceptable for M3. It is the main reason to pursue mainline for a long-running node. |
+| Rugix first-boot bootstrap repartitions the disk it boots from (board T2.2) | With the rootfs on the microSD card, the worst case is a repartitioned SD card, never UFS. Still, ship the phone image without Rugix bootstrapping (single slot) until T2.2 is designed. |
 | EFS / IMEI loss | Never write to `efs`, `sec_efs`, modem, S-Boot or PIT. Back up EFS first (T3.4). |
 
 ## Safety plan (updated)
