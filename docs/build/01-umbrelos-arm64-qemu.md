@@ -82,7 +82,7 @@ Ask the owner before installing any of these. Don't install them without approva
 
 ## 3. Exact command sequence (to run in T1.3)
 
-Everything lives in `~/phonenode/os-build/` on the server. Our GitHub repo isn't public yet (T0.2), so M1 clones upstream directly at the pinned commit. That's equivalent to our submodule, and it keeps our repo out of the server until Lead decides otherwise.
+Everything lives in `~/phonenode/os-build/` on the server. Our repo is public ([phonenode-os](https://github.com/auwalrg8/phonenode-os)), so the server can get our scripts with `git clone --recurse-submodules`. The build itself uses a separate clone of upstream at the pinned commit (`~/phonenode/os-build/umbrel`). That clone is equivalent to our submodule, and it keeps build output out of our checkout. `scripts/os-build-arm64.sh` automates everything below, and `--dry-run` prints the commands. Install the prerequisites first (they need sudo, so the owner does it): [scripts/os-server-prereqs.md](../../scripts/os-server-prereqs.md).
 
 ```bash
 # --- on the server (ssh phonenode-server) ---
