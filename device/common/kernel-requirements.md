@@ -177,9 +177,10 @@ swapaccount=1            # kernels < 5.8 only
 selinux=0                # or: security=apparmor apparmor=1 / lsm=...,apparmor
 ```
 
-- Rugix boot args: on GRUB these come from `${rugpi_bootargs}` in Rugix's grub environment (they select the root slot and hand over to Rugix Ctrl). The phone has no GRUB, so OS-Build and Device-Kernel must write them into the boot.img command line. The system partition stays read-only under Rugix's overlay, as upstream.
+- Rugix boot args: on GRUB these come from `${rugpi_bootargs}` in Rugix's grub environment (they select the root slot and hand over to Rugix Ctrl). The phone has no GRUB, so OS-Build and Device-Kernel must build them into the kernel (see next point). The system partition stays read-only under Rugix's overlay, as upstream.
 - `panic=5`: after a kernel panic the phone reboots. If we test-boot from the recovery partition, a normal reboot goes back to the existing Android ROM. That is the fallback path.
-- The Samsung bootloader adds its own `androidboot.*` and other arguments. Debian ignores unknown ones. T3.2 documents what Samsung adds and whether it can override ours.
+- **On the SM-G985F the bootloader ignores the command line in boot.img** (LineageOS `BoardConfigCommon.mk`, see `docs/build/03-device.md`). Put our arguments in `CONFIG_CMDLINE` with `CONFIG_CMDLINE_EXTEND=y`: the bootloader's own `androidboot.*` arguments come first and ours are appended. Debian ignores the unknown ones. A build-time command line can't carry a per-device UUID, so address the root with `root=PARTLABEL=…` or a PARTUUID we set ourselves when partitioning.
+- `selinux=0` only works if `CONFIG_SECURITY_SELINUX_BOOTPARAM=y` (off in the LineageOS y2s config).
 - Don't pass `systemd.unified_cgroup_hierarchy=0`. It is the default (`=1`) on systemd 257, and v1 is refused anyway.
 
 ## Coordination items

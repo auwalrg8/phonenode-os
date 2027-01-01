@@ -13,7 +13,9 @@
 | Battery removable? | TBD |
 | USB-OTG works with powered SSD? | TBD |
 | Charge while OTG? | TBD |
-| postmarketOS port exists? | TBD (check wiki.postmarketos.org device list) |
+| postmarketOS port exists? | **No** (pmaports has no Exynos 990 package, 2027-01-01). Mainline has Exynos 990 DTs for x1s/x1slte/c1s/r8s but **not y2s**. See `docs/build/03-device.md` |
+| Codename / downstream kernel | `y2s` / LineageOS `android_kernel_samsung_universal9830` (Linux 4.19.325) |
+| Boot image | Android boot image header v2, page 2048, DTB in image, separate `dtbo`; bootloader ignores the boot.img cmdline |
 
 ## Second test device
 

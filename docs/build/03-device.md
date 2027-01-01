@@ -1,16 +1,194 @@
 # M3: Booting on the Samsung test phone
 
-> Status: not started. Target: **SM-G985F/DS** (Galaxy S20+, Exynos 990). Owner: Device-Kernel session.
+> Status: **T3.3 port plan (research only, nothing built or flashed).** Target: **SM-G985F/DS** (Galaxy S20+, Exynos 990, codename `y2s`), running LineageOS. Owner: Device-Kernel session. Research date: 2027-01-01.
 
-## Safety plan
-1. Back up the current ROM and partitions (TWRP backup if available).
-2. Flash our image to the **recovery** partition only. `boot` keeps the working ROM.
-3. Boot recovery with the hardware key combo. If it fails, reboot normally into the ROM.
-4. Flash permanently only after repeated successful test boots.
+## Summary for Lead
 
-## Tools
-- Heimdall (open-source Odin replacement): `heimdall flash --RECOVERY boot.img`
-- Download mode key combo: model-specific, TBD
+**Recommendation: do the first boot on the downstream 4.19 kernel** (LineageOS `android_kernel_samsung_universal9830`, branch `lineage-23.2`, Linux 4.19.325). Rebuild it with our Kconfig fragment and boot it from the **recovery** partition, with the umbrelOS rootfs on the **microSD card**. Run mainline as a parallel track and plan to switch in M4/M5.
 
-## Steps
-_To be filled in by Device-Kernel. The owner runs all flashing commands._
+Why:
+
+- **Mainline is not ready for the S20+ in the near term.** Upstream Linux (up to 7.3) has Exynos 990 SoC support and device trees for four siblings, but **no S20+ (`y2s`) device tree** and **no Exynos 990 UFS, PMIC, PCIe/Wi-Fi or serial support**. A near-complete port exists for the S20 Ultra (`z3s`), but it is a single-person, out-of-tree 6.12-next fork that needs a shim bootloader (uniLoader). Bringing that to the S20+ is real porting work with no upstream to lean on.
+- **The downstream kernel already runs this exact phone** (LineageOS), with UFS, USB, display, Wi-Fi and charging. Its config misses **29 of our 95 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
+- **The 4.19 gaps are warnings, not breakage,** for umbrelOS (details below). Nothing in umbreld uses cpuset or the freezer. systemd handles a missing `cpu.idle` by logging a warning.
+
+Main risks: 4.19 is end-of-life upstream, and the Samsung drivers were written for Android userspace (USB gadget, Wi-Fi firmware paths). Also, the bootloader **ignores the boot.img command line**, so `root=` and the rest must be compiled into the kernel.
+
+## 1. Mainline Linux
+
+### What upstream has
+
+Checked by fetching `arch/arm64/boot/dts/exynos/` at each release tag from <https://github.com/torvalds/linux> (mirror of torvalds/linux):
+
+| File | First in |
+|---|---|
+| `exynos990.dtsi`, `exynos990-pinctrl.dtsi`, `exynos990-c1s.dts` (Note20 5G) | **v6.13** |
+| `exynos990-x1s-common.dtsi`, `exynos990-x1s.dts` (S20 5G), `exynos990-x1slte.dts` (S20 LTE), `exynos990-r8s.dts` (S20 FE) | **v6.14** |
+| `exynos990-y2s.dts` (S20+) or `exynos990-z3s.dts` (S20 Ultra) | **not present** in any tag up to v7.3, nor in `master` on 2027-01-01 |
+
+`exynos990.dtsi` (v7.3, identical on master) describes CPUs (4×A55, 2×A76, 2×Mongoose M5), GIC, MCT timer, watchdogs, clock controllers (top, peris, peric0/1, hsi0), pinctrl, chipid, PMU with syscon reboot, and the USB 3.1 DRD controller (dwc3) with its PHY.
+
+The S20 board files (`exynos990-x1s-common.dtsi`) add a **simple-framebuffer** (1440×3200 at `0xf1000000`, lit by the bootloader), gpio-keys, reserved memory, and enable USB DRD with a **dummy regulator** ("TODO: Remove this once PMIC is implemented"). The cover letter of the series that added them says the bring-up reaches **a shell in an initramfs** and recommends booting via the uniLoader shim, because the stock S-LK bootloader "leaves the decon trigger control unset" ([patch v6 cover letter](https://patchew.org/linux/20241206184609.2437-1-umer.uddin@mentallysanemainliners.org/)).
+
+### Drivers upstream does not have for Exynos 990 (v7.3)
+
+| Block | Upstream state (v7.3) | Why it matters |
+|---|---|---|
+| UFS host (`drivers/ufs/host/ufs-exynos.c`) | compatibles only for exynos7, exynosautov9/v920. **No exynos990.** UFS PHY: no exynos990 variant | Internal storage: rootfs and data |
+| Serial (`samsung_tty.c`) / USI | no exynos990 compatibles | UART console (not reachable without opening the phone anyway) |
+| PMIC S2MPS19 via ACPM (`exynos-acpm.c`, `sec-acpm.c`) | ACPM exists for Google gs101 only | microSD power, regulators, clean power-off |
+| PCIe (`pci-exynos.c`) + brcmfmac PCIe for BCM4375 | no exynos990 support | Wi-Fi |
+| cpufreq / DVFS | none | CPUs stuck at boot clock |
+| Clocks (`clk-exynos990.c`), USB DRD PHY (`phy-exynos5-usbdrd.c`) | **present** | USB gadget networking is the one upstream path |
+
+### Community work (not upstream)
+
+| Project | Device | Kernel | Claims (from its README) |
+|---|---|---|---|
+| [Bentlybro/z3s-mainline-linux](https://github.com/Bentlybro/z3s-mainline-linux) | S20 Ultra (z3s) | 6.12-rc5-next fork of `exynos990-mainline/linux` | Debian on internal **UFS root**, display (simpledrm), USB RNDIS+ACM gadget, **Wi-Fi (BCM4375)**, all-core DVFS, battery/charging, Bluetooth, clean power-off. Boots via **uniLoader**. Audio, modem and cameras not done. |
+| [omnipha/linux-samsung-s20-note20-exynos990](https://github.com/omnipha/linux-samsung-s20-note20-exynos990) | Note20 Ultra (c2s) measured. x1s/x1slte/r8s/c1s "upstream DT, builds; not measured" | vanilla **v7.3.8** + patches | Rescue kernel with USB gadget + SSH. Debian on the c2s UFS. **No y2s.** |
+| [exynos990-mainline/linux](https://github.com/exynos990-mainline/linux) (branch `ufs-testing`) | SoC bring-up | mainline fork | Base for both projects above. Last push 2026-05-18. |
+
+The S20+ is the same SoC and the same "hubble" board family as x1s and z3s (same UFS/PMIC/Wi-Fi chips as z3s per its hardware map, to be confirmed), so a `y2s` port would start from `exynos990-x1s-common.dtsi` plus the z3s driver patches. That means carrying roughly eight out-of-tree drivers (UFS PHY quirk, ACPM/S2MPS19, PCIe host, brcmfmac fix, cpufreq, S2DOS05, clock fixes) on a non-upstream tree, verified by one person per device.
+
+**Answer to "is mainline 5.15+ realistic in the near term?":** Realistic as a **second phase**, not for the first boot. The parts umbrelOS needs (UFS, USB networking, Wi-Fi, charging) have all been shown working on a sibling phone. But none of it is upstream, nobody has booted a y2s, and we would be the first to run and maintain it. Upstream progress has been slow: no new Exynos 990 board DTs since v6.14.
+
+## 2. postmarketOS
+
+- `wiki.postmarketos.org` and `gitlab.postmarketos.org` now redirect to `wiki.nura.eco` and `gitlab.nura.eco`. pmaports lives at <https://gitlab.nura.eco/nura/pmaports> (branch `main`).
+- **pmaports has no Exynos 990 package.** No `device-samsung-x1s/y2s/z3s/c1s/r8s`, no `linux-postmarketos-exynos990` in `device/{main,community,testing,downstream}` (GitLab API tree listing, 2027-01-01). The nearest is `exynos9820` (Galaxy S10).
+- The Nura wiki has pages for the S20 5G (x1s), the S20+ (`samsung-y2s`) and the Exynos 990 SoC. We could not read them directly (the site serves a bot challenge to scripts). Per search-result summaries, the **y2s page lists the device as "non-booting"**, and the SoC page lists UART, I²C and pinctrl as working and audio, video acceleration, thermal, Wi-Fi and Bluetooth as broken. It gives mainline support as added in v6.13, which matches the tag check above. The owner can confirm in a browser: <https://wiki.nura.eco/wiki/Samsung_Galaxy_S20+_(samsung-y2s)>.
+
+So there is **no postmarketOS port to reuse**, either mainline or downstream.
+
+## 3. Downstream kernel
+
+### Source
+
+| Tree | Version | Notes |
+|---|---|---|
+| **[LineageOS/android_kernel_samsung_universal9830](https://github.com/LineageOS/android_kernel_samsung_universal9830)**, branch `lineage-23.2` | **4.19.325** (the final 4.19 upstream stable release; 4.19 is EOL) | What the owner's LineageOS runs. `arch/arm64/configs/exynos9830_defconfig` + `y2s.config` fragment. Device config: [android_device_samsung_universal9830-common](https://github.com/LineageOS/android_device_samsung_universal9830-common) (default branch now `lineage-24.0`) |
+| Samsung Open Source (`opensource.samsung.com`, search SM-G985F) | 4.19.87 (per community mirrors of Samsung's OSRC drop, e.g. [GoRhanHee/…_x1s@OSRC](https://github.com/GoRhanHee/android_kernel_samsung_exynos990_x1s)) | The site refuses scripted access, so we did not verify it directly. Stock Samsung kernels carry DEFEX/RKP/Knox. LineageOS's tree is the better base. |
+| [ExtremeXT/android_kernel_samsung_exynos990](https://github.com/ExtremeXT/android_kernel_samsung_exynos990) | 4.19.87 | Popular custom kernel, has `extreme_y2s_defconfig` |
+| [N1709/…exynos990@openela-5.4](https://github.com/N1709/android_kernel_samsung_exynos990) | **5.4.304-openela** | Forward-port with a `y2s.config`. Unverified, single maintainer, 0 stars. Worth watching: 5.4 would close the cpuset/freezer gaps and meet systemd's baseline. |
+
+Build note from a project that rebuilt this exact kernel for an SM-G985F ([Emerichek/exynos990-docker-kernel](https://github.com/Emerichek/exynos990-docker-kernel)): it must be built with `make LLVM=1 LLVM_IAS=1` and clang `r416183b` (what the LineageOS BoardConfig declares). With the GNU assembler the image "loads but does not execute": the bootloader log stops at `Starting kernel...`.
+
+### Can Docker's config be enabled? Yes.
+
+We ran `scripts/device-check-kconfig.sh` on `exynos9830_defconfig` + `y2s.config` from `lineage-23.2`:
+
+| Tier | Met | Missing |
+|---|---|---|
+| required | 66/95 | `FHANDLE`, `IPC_NS`, `USER_NS`, `CGROUP_NS`, `SYSVIPC`, `POSIX_MQUEUE`, `CGROUP_PIDS`, `CGROUP_DEVICE`, `VFAT_FS`, `BRIDGE`, `BRIDGE_NETFILTER`, the nf_tables set (`NF_TABLES`, `_INET`, `_IPV4`, `_IPV6`, `NFT_COMPAT`, `NFT_CT/NAT/MASQ/REDIR/REJECT/FIB_IPV4/FIB_IPV6`), `NETFILTER_XT_MATCH_ADDRTYPE`, `NETFILTER_XT_MATCH_IPVS`, `IP_VS`, `IP6_NF_NAT`, `IP6_NF_TARGET_MASQUERADE`. Must be off but is on: `FW_LOADER_USER_HELPER` |
+| bringup | 12/15 | `VT`, `FRAMEBUFFER_CONSOLE`, `USB_CONFIGFS_ECM` (NCM and RNDIS are already on) |
+| recommended | 17/37 | AppArmor, zstd (crypto + initramfs), squashfs, `AUTOFS_FS`, `CHECKPOINT_RESTORE`, UAS, exFAT, cgroup extras |
+
+All are in-tree options of a 4.19 kernel. None needs a backport. Already good: `OVERLAY_FS`, `VETH`, `MEMCG`, `CGROUP_BPF`, `PSI`, `WIREGUARD` (backported), `ZRAM`, `IKCONFIG_PROC`, `USB_CONFIGFS_NCM/RNDIS`, `MODULE_SIG` off, `RT_GROUP_SCHED` off.
+
+Samsung/Android options: **the LineageOS tree has no DEFEX, RKP, KDP, FIVE or PROCA symbols at all** (LineageOS stripped them). `SECURITY_SELINUX_ALWAYS_ENFORCE` exists and is off, and `ANDROID_PARANOID_NETWORK` is absent. For "SELinux off" (Lead's decision T2.4), note that `SECURITY_SELINUX_BOOTPARAM` is off, so `selinux=0` on the command line would be ignored. Either enable `SECURITY_SELINUX_BOOTPARAM` and pass `selinux=0`, or build without `SECURITY_SELINUX` (and set `CONFIG_LSM` without it). The first is the smaller change. Without a loaded policy SELinux enforces nothing anyway, but an explicit off is easier to reason about.
+
+The defconfig also bakes in `CONFIG_CMDLINE="androidboot.boot_devices=13100000.ufs cgroup_disable=pressure"` with `CMDLINE_EXTEND`. That disables PSI even though `CONFIG_PSI=y`. Drop `cgroup_disable=pressure` in our build.
+
+## 4. Boot chain
+
+From the LineageOS [`BoardConfigCommon.mk`](https://github.com/LineageOS/android_device_samsung_universal9830-common/blob/lineage-23.2/BoardConfigCommon.mk) (branch `lineage-23.2`):
+
+| Item | Value |
+|---|---|
+| boot.img format | Android boot image **header v2**, page size 2048, `--base 0x10000000 --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 --tags_offset 0x00000100 --dtb_offset 0x00000000` |
+| Kernel | uncompressed `Image` |
+| DTB | **inside boot.img** (`BOARD_INCLUDE_DTB_IN_BOOTIMG`), built as a DT table from `configs/kernel/exynos990.cfg` |
+| DTBO | separate **`dtbo` partition** (8 MiB). The recovery image carries its **own** DTBO (`BOARD_INCLUDE_RECOVERY_DTBO`) |
+| Kernel command line | **"The bootloader ignores the cmdline from the boot.img."** Use `CONFIG_CMDLINE` (+`CMDLINE_EXTEND`) in the kernel |
+| Partition sizes | boot 61 865 984 B (59 MiB), **recovery 69 009 408 B (65.8 MiB)**, dtbo 8 MiB |
+| Recovery | full image (`BOARD_USES_FULL_RECOVERY_IMAGE`): its own kernel + ramdisk + DTB + DTBO. It is a normal boot target for the bootloader, so **test-booting our image from the recovery partition works** |
+| AVB | `vbmeta` built with `--flags 3` (verification disabled). Recovery is a chained partition signed with the AVB test key. With flags 3 on the device, a custom recovery boots |
+
+Chain: BootROM → BL1/BL2 → **S-Boot / S-LK** (Samsung bootloader; Download mode lives here and can't be overwritten by flashing boot/recovery) → picks `boot` or `recovery` (recovery if the key combo is held) → applies DTBO to the DTB from the image → starts the kernel.
+
+Mainline kernels can't be started by S-LK as-is (display trigger, DTBO application, memory map), which is why the mainline projects chain through a payload. **uniLoader** ([ivoszbg/uniLoader](https://github.com/ivoszbg/uniLoader)) is packed as the "kernel" of a v2 boot image and carries the Linux Image, DTB and ramdisk. **lk3rd** ([exynos990-mainline/lk3rd](https://github.com/exynos990-mainline/lk3rd)) is a third-stage bootloader for the "hubble" (S20) and "canvas" (Note20) families with a **fastboot interface (`fastboot boot`)**. That would make kernel testing much safer later, but its README says it is **no longer actively developed**.
+
+### Flashing tools
+
+- **Download mode** (Odin protocol): no fastboot on Samsung. Flash with Odin3 (Windows), Odin4 (Linux), or **Heimdall**.
+- **Heimdall:** upstream [Benjamin-Dobell/Heimdall](https://github.com/Benjamin-Dobell/Heimdall) is old (last release 1.4.2). Debian/Ubuntu ship `heimdall-flash` **2.0.2** ([Debian trixie manpage](https://manpages.debian.org/trixie/heimdall-flash/heimdall.1.en.html)) from the maintained fork (git.sr.ht/~grimler/Heimdall, which did not load during research). There is **no confirmed report of Heimdall flashing an S20+**. One 2026 report on an S20 5G (SM-G981B, same family) says `heimdall print-pit` works but `heimdall flash --RECOVERY` hangs with no progress bar, unresolved ([/e/ forum](https://community.e.foundation/t/installation-on-samsung-galaxy-s20-5g-failed/81520)). Treat Heimdall as **unverified on this model**. First test it read-only with `heimdall print-pit`.
+- **`dd` from a root shell** (LineageOS with root, or from recovery with adb): writes `/dev/block/by-name/<partition>` directly. The Docker-kernel project used this on an SM-G985F, and the z3s project uses it too. It needs no PC-side flashing tool. **Recommended primary method**, with Odin/Heimdall as the way back if the phone can no longer reach Android or recovery.
+- **Key combos** (to confirm on the device): **recovery** = power off, then hold **Volume Up + Power** with the **USB cable connected** (force-restart first with Volume Down + Power ~10 s). Source: Emerichek README. **Download mode** = power off, hold **Volume Up + Volume Down** and plug in the USB cable. This is the usual combo for Samsung phones of this generation, not confirmed from a primary source for y2s.
+- **After a failed boot:** the bootloader/kernel log of the previous boot is in `/proc/last_kmsg` (readable from recovery or rooted Android) and `/sys/fs/pstore/`. `panic=` / a watchdog reset brings the phone back to the normal boot (Android).
+
+## 5. What the 4.19 gaps actually break (Lead's question)
+
+| Gap on 4.19 | Who would use it | Effect | Verdict |
+|---|---|---|---|
+| cgroup v2 **cpuset** (needs 5.0) | Docker `--cpuset-cpus/--cpuset-mems`. umbreld: **not used** (its sandbox enables only `+memory +cpu +pids`, `modules/utilities/sandbox.ts`) | `docker info` warns "No cpuset support". A container or app compose file that sets `cpuset` fails to start. `--cpus` (cpu.max) still works | **Warning.** Breaks only apps that pin CPUs, which is rare. |
+| cgroup v2 **freezer** (needs 5.2) | `docker pause/unpause`, `systemctl freeze`. umbreld: **not used** (its only "pause" is libvirt pausing a VM, which QEMU does itself) | `docker pause` errors | **Warning.** Nothing in the umbrelOS flow pauses containers. |
+| **`cpu.idle`** (needs 5.15) | `umbrelbackground.slice` (`CPUWeight=idle`) for the photo/video/document indexing models | systemd 257 skips writing `cpu.weight` for idle and logs "Failed to set 'cpu.idle'" (`src/core/cgroup.c`, `cgroup_apply_unified_cpu_idle`). The slice runs at default weight 100 | **Degraded.** Indexing competes with apps for CPU instead of yielding. Upstream's VM test that expects `cpu.idle=1` would fail, but that is a test, not the runtime. |
+| **memory.oom.group** | umbreld sandbox | Added in **4.19**, so available | OK |
+| systemd below its 5.4 "recommended baseline" (pidfd, new mount API, `CLONE_INTO_CGROUP` 5.7) | systemd | `old-kernel` taint, fallback code paths | **Warning.** systemd supports ≥3.15. Fallbacks are less tested upstream. |
+| zstd initramfs (5.9) | Debian initramfs-tools default | Kernel can't unpack it | **Must fix:** `COMPRESS=gzip` (OS-Build item T2.2) |
+| Kernel 4.19 EOL | everything | No upstream security fixes since the last 4.19 release. LineageOS/CIP-style backports only | **Risk to accept** for a test/bring-up device, not for a long-running node |
+
+Bottom line: on 4.19 umbreld and Docker **run**. Two Docker features (CPU pinning, pause) return errors if something asks for them, and background indexing is not CPU-deprioritised. None of it blocks M3 ("UI served by the phone").
+
+## 6. Recommendation and risks
+
+**First boot (M3): downstream 4.19 from LineageOS `lineage-23.2`.**
+
+1. Build `Image` from `android_kernel_samsung_universal9830@lineage-23.2` with `exynos9830_defconfig` + `y2s.config` + `device/common/phonenode.config` + a y2s fragment that holds:
+   - `CONFIG_CMDLINE` (root, init, console, `swapaccount=1`, `selinux=0`)
+   - SELinux bootparam on, drop `cgroup_disable=pressure`
+   - everything built in (`=y`), so the initramfs needs no modules. That sidesteps OS-Build item T2.3 for now
+   Build with `LLVM=1 LLVM_IAS=1`, clang r416183b.
+2. Make the test image by **repacking the LineageOS recovery image**: keep its header v2 layout, DTB and recovery DTBO, and replace the kernel and ramdisk with ours (`unpack_bootimg`/`mkbootimg` or `magiskboot`). It must fit in 65.8 MiB. That limits the initramfs, so use `MODULES=dep` and gzip.
+3. Put the umbrelOS rootfs (the `-phone` variant from OS-Build) and the data partition on the **microSD card**. This touches no Android partition, so LineageOS stays intact as the fallback.
+4. Flash the image to `recovery` with `dd` from rooted LineageOS (commands in T3.4). Boot it with the recovery key combo. A normal reboot returns to LineageOS.
+5. Access via USB NCM/RNDIS gadget + SSH (configured in the initramfs or rootfs), then the umbrelOS web UI over the USB link.
+
+**Parallel track (M4/M5): mainline.** Start a `y2s` device tree from `exynos990-x1s-common.dtsi` and try the omnipha 7.3 / z3s trees' UFS, PMIC and Wi-Fi patches. Revisit lk3rd (`fastboot boot`) or uniLoader for safer test boots. Switch when UFS + USB networking + Wi-Fi + charging work on the y2s.
+
+| Risk | Mitigation |
+|---|---|
+| The recovery image replaces the owner's current recovery (Lineage Recovery or TWRP) while we test | Back it up first (T3.4). Restore by `dd` from LineageOS or via Download mode. Download mode itself cannot be overwritten this way. |
+| Kernel built with the wrong toolchain dies silently | `LLVM=1 LLVM_IAS=1`, clang r416183b. Verify the image size is close to stock. |
+| The bootloader ignores the boot.img cmdline | `CONFIG_CMDLINE` + `CMDLINE_EXTEND`. The root device must be addressable without a build-time UUID: `root=PARTLABEL=…` or a fixed PARTUUID we set when partitioning the SD card |
+| Samsung drivers expect Android userspace (USB gadget via configfs + Samsung USB notifier, Wi-Fi firmware from `/vendor`, charging) | First boot needs only USB networking. Wi-Fi firmware and the charging behaviour belong in M4. |
+| Heimdall may not work with this model | Use `dd` from the phone as the primary method. Test Heimdall read-only (`print-pit`) before relying on it. Odin as the fallback |
+| 4.19 is EOL | Acceptable for M3. It is the main reason to pursue mainline for a long-running node. |
+| EFS / IMEI loss | Never write to `efs`, `sec_efs`, modem, S-Boot or PIT. Back up EFS first (T3.4). |
+
+## Safety plan (updated)
+
+1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta (T3.4 writes the exact procedures for Lineage Recovery and TWRP).
+2. Only ever write `recovery` (test images) and the microSD card. `boot` keeps LineageOS.
+3. Boot recovery with the key combo. If it fails, force-restart (Volume Down + Power ~10 s) and the phone boots LineageOS.
+4. Only after repeated good test boots do we discuss moving umbrelOS to `boot` and internal storage.
+
+## Open questions for the owner
+
+1. Which recovery is installed now: Lineage Recovery or TWRP? Is LineageOS rooted (needed for `dd` from Android)? Which LineageOS version (`adb shell getprop ro.lineage.version`)?
+2. Is a microSD card available (≥ 32 GB; ≥ 64 GB is more comfortable)?
+3. Read-only checks, safe to run now:
+   ```bash
+   adb shell getprop ro.product.device          # expect y2s
+   adb shell getprop ro.boot.bootloader         # bootloader version
+   adb shell uname -a                           # kernel version
+   adb shell ls -l /dev/block/by-name/          # partition names (no writes)
+   ```
+
+## Sources
+
+- Linux DT and drivers: <https://github.com/torvalds/linux> (tags v6.12–v7.3 and `master`, fetched 2027-01-01): `arch/arm64/boot/dts/exynos/`, `drivers/ufs/host/ufs-exynos.c`, `drivers/phy/samsung/`, `drivers/tty/serial/samsung_tty.c`, `drivers/clk/samsung/clk-exynos990.c`
+- S20 board DT series: <https://patchew.org/linux/20241206184609.2437-1-umer.uddin@mentallysanemainliners.org/>
+- z3s mainline port: <https://github.com/Bentlybro/z3s-mainline-linux> (README, `docs/build-and-flash.md`)
+- Note20/S20 mainline tree: <https://github.com/omnipha/linux-samsung-s20-note20-exynos990>
+- exynos990-mainline org (linux, lk3rd): <https://github.com/exynos990-mainline>
+- uniLoader: <https://github.com/ivoszbg/uniLoader>
+- pmaports: <https://gitlab.nura.eco/nura/pmaports>. Nura wiki y2s page: <https://wiki.nura.eco/wiki/Samsung_Galaxy_S20+_(samsung-y2s)> (via search summary only)
+- LineageOS kernel: <https://github.com/LineageOS/android_kernel_samsung_universal9830/tree/lineage-23.2>
+- LineageOS device config: <https://github.com/LineageOS/android_device_samsung_universal9830-common/blob/lineage-23.2/BoardConfigCommon.mk>
+- Docker on the SM-G985F downstream kernel: <https://github.com/Emerichek/exynos990-docker-kernel>
+- Other downstream trees: <https://github.com/ExtremeXT/android_kernel_samsung_exynos990>, <https://github.com/N1709/android_kernel_samsung_exynos990/tree/openela-5.4>
+- systemd `cpu.idle` handling: <https://github.com/systemd/systemd/blob/v257/src/core/cgroup.c>
+- Heimdall: <https://github.com/Benjamin-Dobell/Heimdall>, <https://manpages.debian.org/trixie/heimdall-flash/heimdall.1.en.html>. S20 5G report: <https://community.e.foundation/t/installation-on-samsung-galaxy-s20-5g-failed/81520>
+- TWRP for Exynos S20: <https://www.xda-developers.com/unofficial-twrp-now-available-exynos-samsung-galaxy-s20-s20-plus-s20-ultra/>
