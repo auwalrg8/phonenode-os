@@ -130,7 +130,7 @@ inner_fetch() {
     [[ "${DRY_RUN}" == "true" ]] || { verify_base; log "base image OK: ${BASE_IMG}"; }
 }
 
-py()        { python3 -I "$@"; }
+py()        { python3 -E -s "$@"; }   # not -I: mkbootimg imports modules from its own dir
 unpackimg() { py "${MKBOOTIMG_DIR}/unpack_bootimg.py" "$@"; }
 mkbootimg() { py "${MKBOOTIMG_DIR}/mkbootimg.py" "$@"; }
 mkdtboimg() { py "${LIBUFDT_DIR}/utils/src/mkdtboimg.py" "$@"; }
