@@ -4,6 +4,8 @@ Newest first. Each entry: what was decided, why, and who decided (owner or Lead,
 
 | Date | Decision | Why | By |
 |---|---|---|---|
+| 2027-01-01 | First phone test is **Test boot 0**: our kernel + the busybox debug initramfs in recovery, with no microSD. Debian/umbrelOS come in the next test | Smallest possible first step. Proves kernel boot, USB networking and device naming, and gives a shell for diagnosing the real boot. No Debian involved | Lead |
+| 2027-01-01 | The debug initramfs' passwordless root telnet is allowed **only** in bring-up builds, over the USB link (no default route). Never in release images | Needed for headless bring-up. Unacceptable in anything users flash | Lead |
 | 2027-01-01 | S20+ path from stock: unlock (owner's call) → Lineage Recovery y2s for a root shell and EFS backup → test boot from recovery. Flash with samloader-rs (Odin second, Heimdall last). Keep stock vbmeta. Stay on the LineageOS kernel tree | Least invasive: Android boot/system/vbmeta untouched. Magisk needs a second wipe and patches vbmeta. This is the flow LineageOS itself documents for y2s | Lead (from Device-Kernel T3.8) |
 | 2027-01-01 | Note 10 Lite parked. The S20+ is the only target until it boots | Its 4.9 kernel lacks what cgroup v2 needs for the cpu controller and device control, and its mainline port hangs at boot | Lead (from T3.5) |
 | 2027-01-01 | Lead makes project decisions while the owner is away. Irreversible or public actions still wait for the owner: unlocking or flashing phones, deleting on the shared server, posting on X | Keep the work moving without risking data, devices or other people's workloads | Owner |
