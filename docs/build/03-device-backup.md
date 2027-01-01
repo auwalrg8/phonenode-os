@@ -1,6 +1,8 @@
-# M3: Backup and test-boot procedures (SM-G985F, LineageOS)
+# M3: Backup and test-boot procedures (SM-G985F)
 
-> Task T3.4. For the **owner**, who runs every command here. Claude sessions never run these. Works with **Lineage Recovery** and with **TWRP**. Device: Galaxy S20+ SM-G985F (`y2s`) on LineageOS. Background: `docs/build/03-device.md`.
+> Task T3.4. For the **owner**, who runs every command here. Claude sessions never run these. Works with **Lineage Recovery** and with **TWRP**. Device: Galaxy S20+ SM-G985F (`y2s`). Background: `docs/build/03-device.md`.
+>
+> **The owner's phone runs stock firmware with a locked bootloader** (found 2027-01-01). Start with [`03-device-stock-path.md`](03-device-stock-path.md): it leads to §1.2 (Lineage Recovery) below for the backup. Sections that use a running LineageOS (§1.1, Parts 2–4 and the TWRP boot variant) apply only if LineageOS is installed later. On stock, test images are flashed from Download mode (stock-path step 5).
 
 ## Rules
 
@@ -27,7 +29,7 @@ Choose **one** of the three ways to get a root shell. The backup commands (1.4) 
 
 ### 1.2 Root shell from Lineage Recovery
 
-1. Boot recovery: `adb reboot recovery`, or power off and hold **Volume Up + Power** with the USB cable connected.
+1. Boot recovery: `adb reboot recovery`, or power off and hold **Volume Up + Power** with the USB cable connected. On stock firmware, Lineage Recovery is flashed and booted as in [`03-device-stock-path.md`](03-device-stock-path.md) step 3.
 2. If `adb devices` doesn't list the phone as `recovery`, choose **Advanced → Enable ADB** in Lineage Recovery (menu name may differ by version).
 3. `adb shell id` must print `uid=0(root)`.
 4. Work folder: `B=/tmp/phonenode-backup`. `/tmp` is RAM, which is fine for these small partitions. `/data` is encrypted and not mounted in Lineage Recovery.
@@ -101,6 +103,8 @@ Every line must say OK. Then:
 - Tell Device-Kernel "backup done" and paste **only** `by-name.txt` (partition names; no IMEI in it). **Don't** send the images.
 
 ## Part 2: Test boot from the recovery partition (works with either recovery)
+
+> On stock firmware use [`03-device-stock-path.md`](03-device-stock-path.md) step 5 instead: stock Android has no root shell for `dd`.
 
 Our test image replaces the **recovery** partition. `boot` keeps LineageOS, so a normal boot always brings Android back. While testing, the phone has **no Lineage Recovery/TWRP**. Part 3 puts it back.
 

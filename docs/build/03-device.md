@@ -1,6 +1,6 @@
 # M3: Booting on the Samsung test phone
 
-> Status: **T3.3 port plan (research only, nothing built or flashed).** Target: **SM-G985F/DS** (Galaxy S20+, Exynos 990, codename `y2s`), running LineageOS. Owner: Device-Kernel session. Research date: 2027-01-01.
+> Status: **T3.3 port plan (research only, nothing built or flashed).** Target: **SM-G985F/DS** (Galaxy S20+, Exynos 990, codename `y2s`). **Correction (T3.8):** the phone runs **stock One UI (Android 13, `G985FXXSNHYB1`) with a locked bootloader**, not LineageOS as first assumed. The path from stock to a test boot is in [`03-device-stock-path.md`](03-device-stock-path.md). Owner: Device-Kernel session. Research date: 2027-01-01.
 
 ## Summary for Lead
 
@@ -9,7 +9,7 @@
 Why:
 
 - **Mainline is not ready for the S20+ in the near term.** Upstream Linux (up to 7.3) has Exynos 990 SoC support and device trees for four siblings, but **no S20+ (`y2s`) device tree** and **no Exynos 990 UFS, PMIC, PCIe/Wi-Fi or serial support**. A near-complete port exists for the S20 Ultra (`z3s`), but it is a single-person, out-of-tree 6.12-next fork that needs a shim bootloader (uniLoader). Bringing that to the S20+ is real porting work with no upstream to lean on.
-- **The downstream kernel already runs this exact phone** (LineageOS), with UFS, USB, display, Wi-Fi and charging. Its config misses **28 of our 94 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
+- **The downstream kernel already runs this exact phone model** (LineageOS y2s builds), with UFS, USB, display, Wi-Fi and charging. Its config misses **28 of our 94 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
 - **The 4.19 gaps are warnings, not breakage,** for umbrelOS (details below). Nothing in umbreld uses cpuset or the freezer. systemd handles a missing `cpu.idle` by logging a warning.
 
 Main risks: 4.19 is end-of-life upstream, and the Samsung drivers were written for Android userspace (USB gadget, Wi-Fi firmware paths). Also, the bootloader **ignores the boot.img command line**, so `root=` and the rest must be compiled into the kernel.
@@ -67,7 +67,7 @@ So there is **no postmarketOS port to reuse**, either mainline or downstream.
 
 | Tree | Version | Notes |
 |---|---|---|
-| **[LineageOS/android_kernel_samsung_universal9830](https://github.com/LineageOS/android_kernel_samsung_universal9830)**, branch `lineage-23.2` | **4.19.325** (the final 4.19 upstream stable release; 4.19 is EOL) | What the owner's LineageOS runs. `arch/arm64/configs/exynos9830_defconfig` + `y2s.config` fragment. Device config: [android_device_samsung_universal9830-common](https://github.com/LineageOS/android_device_samsung_universal9830-common) (default branch now `lineage-24.0`) |
+| **[LineageOS/android_kernel_samsung_universal9830](https://github.com/LineageOS/android_kernel_samsung_universal9830)**, branch `lineage-23.2` | **4.19.325** (the final 4.19 upstream stable release; 4.19 is EOL) | What LineageOS y2s builds run (current builds use `lineage-24.0`, also 4.19.325). `arch/arm64/configs/exynos9830_defconfig` + `y2s.config` fragment. Device config: [android_device_samsung_universal9830-common](https://github.com/LineageOS/android_device_samsung_universal9830-common) (default branch now `lineage-24.0`) |
 | Samsung Open Source (`opensource.samsung.com`, search SM-G985F) | 4.19.87 (per community mirrors of Samsung's OSRC drop, e.g. [GoRhanHee/…_x1s@OSRC](https://github.com/GoRhanHee/android_kernel_samsung_exynos990_x1s)) | The site refuses scripted access, so we did not verify it directly. Stock Samsung kernels carry DEFEX/RKP/Knox. LineageOS's tree is the better base. |
 | [ExtremeXT/android_kernel_samsung_exynos990](https://github.com/ExtremeXT/android_kernel_samsung_exynos990) | 4.19.87 | Popular custom kernel, has `extreme_y2s_defconfig` |
 | [N1709/…exynos990@openela-5.4](https://github.com/N1709/android_kernel_samsung_exynos990) | **5.4.304-openela** | Forward-port with a `y2s.config`. Unverified, single maintainer, 0 stars. Worth watching: 5.4 would close the cpuset/freezer gaps and meet systemd's baseline. |
@@ -113,7 +113,8 @@ Mainline kernels can't be started by S-LK as-is (display trigger, DTBO applicati
 
 - **Download mode** (Odin protocol): no fastboot on Samsung. Flash with Odin3 (Windows), Odin4 (Linux), or **Heimdall**.
 - **Heimdall:** upstream [Benjamin-Dobell/Heimdall](https://github.com/Benjamin-Dobell/Heimdall) is old (last release 1.4.2). Debian/Ubuntu ship `heimdall-flash` **2.0.2** ([Debian trixie manpage](https://manpages.debian.org/trixie/heimdall-flash/heimdall.1.en.html)) from the maintained fork (git.sr.ht/~grimler/Heimdall, which did not load during research). There is **no confirmed report of Heimdall flashing an S20+**. One 2026 report on an S20 5G (SM-G981B, same family) says `heimdall print-pit` works but `heimdall flash --RECOVERY` hangs with no progress bar, unresolved ([/e/ forum](https://community.e.foundation/t/installation-on-samsung-galaxy-s20-5g-failed/81520)). Treat Heimdall as **unverified on this model**. First test it read-only with `heimdall print-pit`.
-- **`dd` from a root shell** (LineageOS with root, or from recovery with adb): writes `/dev/block/by-name/<partition>` directly. The Docker-kernel project used this on an SM-G985F, and the z3s project uses it too. It needs no PC-side flashing tool. **Recommended primary method**, with Odin/Heimdall as the way back if the phone can no longer reach Android or recovery.
+- **[samloader-rs](https://github.com/topjohnwu/samloader-rs)** (Rust port of the maintained Heimdall fork, Apache-2.0, 3.0.0 of 2026-12-16): what LineageOS now documents for y2s. Downloads official firmware too. **Primary method on the owner's stock phone** (T3.8, [`03-device-stock-path.md`](03-device-stock-path.md)), Odin as fallback.
+- **`dd` from a root shell** (rooted LineageOS, or a custom recovery's adb shell): writes `/dev/block/by-name/<partition>` directly. The Docker-kernel project used this on an SM-G985F, and the z3s project uses it too. Stock Android has no root, so on the owner's phone this only works from a custom recovery.
 - **Key combos** (to confirm on the device): **recovery** = power off, then hold **Volume Up + Power** with the **USB cable connected** (force-restart first with Volume Down + Power ~10 s). Source: Emerichek README. **Download mode** = power off, hold **Volume Up + Volume Down** and plug in the USB cable. This is the usual combo for Samsung phones of this generation, not confirmed from a primary source for y2s.
 - **After a failed boot:** the bootloader/kernel log of the previous boot is in `/proc/last_kmsg` (readable from recovery or rooted Android) and `/sys/fs/pstore/`. `panic=` / a watchdog reset brings the phone back to the normal boot (Android).
 
@@ -141,19 +142,20 @@ Bottom line: on 4.19 umbreld and Docker **run**. Two Docker features (CPU pinnin
    - everything built in (`=y`), so the initramfs needs no modules. That sidesteps OS-Build item T2.3 for now
    Build with `LLVM=1 LLVM_IAS=1`, clang r416183b.
 2. Make the test image by **repacking the LineageOS recovery image**: keep its header v2 layout, DTB and recovery DTBO, and replace the kernel and ramdisk with ours (`unpack_bootimg`/`mkbootimg` or `magiskboot`). It must fit in 65.8 MiB. That limits the initramfs, so use `MODULES=dep` and gzip.
-3. Put the umbrelOS rootfs (the `-phone` variant from OS-Build) and the data partition on the **microSD card**. This touches no Android partition, so LineageOS stays intact as the fallback.
-4. Flash the image to `recovery` with `dd` from rooted LineageOS (commands in T3.4). Boot it with the recovery key combo. A normal reboot returns to LineageOS.
+3. Put the umbrelOS rootfs (the `-phone` variant from OS-Build) and the data partition on the **microSD card**. This touches no Android partition, so stock Android stays intact as the fallback.
+4. After the owner has unlocked the bootloader (their decision; it wipes the phone), flash the image to `recovery` from Download mode with samloader-rs (T3.8, [`03-device-stock-path.md`](03-device-stock-path.md) step 5). Boot it with the recovery key combo. A normal reboot returns to stock Android, which also restores stock recovery.
 5. Access via USB NCM/RNDIS gadget + SSH (configured in the initramfs or rootfs), then the umbrelOS web UI over the USB link.
 
 **Parallel track (M4/M5): mainline.** Start a `y2s` device tree from `exynos990-x1s-common.dtsi` and try the omnipha 7.3 / z3s trees' UFS, PMIC and Wi-Fi patches. Revisit lk3rd (`fastboot boot`) or uniLoader for safer test boots. Switch when UFS + USB networking + Wi-Fi + charging work on the y2s.
 
 | Risk | Mitigation |
 |---|---|
-| The recovery image replaces the owner's current recovery (Lineage Recovery or TWRP) while we test | Back it up first (T3.4). Restore by `dd` from LineageOS or via Download mode. Download mode itself cannot be overwritten this way. |
+| The recovery image replaces the current recovery while we test | Stock Android restores stock recovery on its next normal boot. Lineage Recovery is re-flashed from Download mode when needed. Download mode itself cannot be overwritten this way. |
 | Kernel built with the wrong toolchain dies silently | `LLVM=1 LLVM_IAS=1`, clang r416183b. Verify the image size is close to stock. |
 | The bootloader ignores the boot.img cmdline | `CONFIG_CMDLINE` + `CMDLINE_EXTEND`. The root device must be addressable without a build-time UUID: `root=PARTLABEL=…` or a fixed PARTUUID we set when partitioning the SD card |
 | Samsung drivers expect Android userspace (USB gadget via configfs + Samsung USB notifier, Wi-Fi firmware from `/vendor`, charging) | First boot needs only USB networking. Wi-Fi firmware and the charging behaviour belong in M4. |
-| Heimdall may not work with this model | Use `dd` from the phone as the primary method. Test Heimdall read-only (`print-pit`) before relying on it. Odin as the fallback |
+| Heimdall may not work with this model | samloader-rs as the primary tool, tested read-only (`print-pit`) first. Odin as the fallback |
+| Unlocking wipes the phone and the first custom image trips Knox permanently | The owner decides when. Consequences and the stock-firmware way back are in [`03-device-stock-path.md`](03-device-stock-path.md) |
 | 4.19 is EOL | Acceptable for M3. It is the main reason to pursue mainline for a long-running node. |
 | Rugix first-boot bootstrap repartitions the disk it boots from (board T2.2) | With the rootfs on the microSD card, the worst case is a repartitioned SD card, never UFS. Still, ship the phone image without Rugix bootstrapping (single slot) until T2.2 is designed. |
 | EFS / IMEI loss | Never write to `efs`, `sec_efs`, modem, S-Boot or PIT. Back up EFS first (T3.4). |
@@ -214,18 +216,18 @@ Run on the test server from repo commit `bf96d02` (artifacts `~/phonenode/device
 
 The first attempt (same day) stopped at the required-options gate on `CGROUP_NS`. That option doesn't exist in any kernel: cgroup namespaces are always built in. It was removed from the fragment in `bf96d02`. So the gate works as intended.
 
-Not known yet: whether this LineageOS kernel boots on the owner's **stock** bootloader (rev N). See T3.8.
+Not known yet: whether this LineageOS kernel boots on the owner's **stock** bootloader (rev N). Expected yes: LineageOS requires the latest stock Android 13 firmware underneath, and ships no bootloader of its own. Booting Lineage Recovery (same kernel tree) is the first test. See [`03-device-stock-path.md`](03-device-stock-path.md), decisions 2–3.
 
 ## Safety plan (updated)
 
-1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. Exact procedures for Lineage Recovery and TWRP: [`03-device-backup.md`](03-device-backup.md).
-2. Only ever write `recovery` (test images) and the microSD card. `boot` keeps LineageOS.
-3. Boot recovery with the key combo. If it fails, force-restart (Volume Down + Power ~10 s) and the phone boots LineageOS.
+1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. On the owner's stock phone this needs the unlock + Lineage Recovery route in [`03-device-stock-path.md`](03-device-stock-path.md), then [`03-device-backup.md`](03-device-backup.md) Part 1.
+2. Only ever write `recovery` (test images) and the microSD card. `boot` keeps stock Android.
+3. Boot recovery with the key combo. If it fails, force-restart (Volume Down + Power ~10 s) and the phone boots stock Android.
 4. Only after repeated good test boots do we discuss moving umbrelOS to `boot` and internal storage.
 
 ## Open questions for the owner
 
-1. Which recovery is installed now: Lineage Recovery or TWRP? Is LineageOS rooted (needed for `dd` from Android)? Which LineageOS version (`adb shell getprop ro.lineage.version`)?
+1. Answered 2027-01-01: stock firmware, stock recovery, no root, bootloader locked (see `docs/hardware.md`). Next owner steps and report-backs: [`03-device-stock-path.md`](03-device-stock-path.md).
 2. Is a microSD card available (≥ 32 GB; ≥ 64 GB is more comfortable)?
 3. Read-only checks, safe to run now:
    ```bash
