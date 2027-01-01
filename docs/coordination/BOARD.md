@@ -27,7 +27,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 
 | T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | done | 6afaead: docs/build/03-device-stock-path.md. Lineage Recovery for root/EFS, samloader-rs to flash, stock vbmeta kept |
 | T3.9 | Bring-up debug initramfs (busybox): USB NCM + telnet/shell **before** mounting root, logs root-mount failures, optional "boot the real initramfs" chain. Also the size fallback if Debian's initramfs is over budget | Device-Kernel | done | cf73617..77f86af: 1.0 MB busybox, reproducible, 6/6 QEMU tests. Phone test image built (recovery-20270101T152530Z) |
-| T3.10 | **Test boot 0** (first phone test, after the owner unlocks): debug initramfs + our kernel in recovery, **no microSD**. Proves the kernel boots, USB NCM + telnet, SD/UFS naming. Add it as step 5a in docs/build/03-device-stock-path.md | Device-Kernel | todo | Lead decision 2027-01-01 |
+| T3.10 | **Test boot 0** (first phone test, after the owner unlocks): debug initramfs + our kernel in recovery, **no microSD**. Proves the kernel boots, USB NCM + telnet, SD/UFS naming. Add it as step 5a in docs/build/03-device-stock-path.md | Device-Kernel | done | 3c8f65e. Image built at 63e70fb: RNDIS + shell mode, sha256 76d7f0d0…41a4, on the server. Waits for the owner's unlock |
 | T4.1 | M4 research: S20+ Wi-Fi chip, driver and firmware loading outside Android (vendor blobs, NVRAM), charging/charge-limit sysfs, USB-OTG host + power, thermal. Which work on the 4.19 kernel under Debian | Device-Kernel | doing | |
 
 ## Questions for the owner
