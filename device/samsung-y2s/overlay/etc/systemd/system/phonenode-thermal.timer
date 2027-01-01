@@ -1,0 +1,13 @@
+[Unit]
+Description=PhoneNode OS thermal log every minute
+Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/04-device-overlay.md
+# Without thermal zones (e.g. under QEMU) the timer isn't started; systemd logs the skip once.
+ConditionPathExistsGlob=/sys/class/thermal/thermal_zone*
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

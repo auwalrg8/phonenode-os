@@ -1,0 +1,4 @@
+# Enabled when the Samsung S20+ overlay is packaged (`systemctl --root=<image> preset ...`).
+enable phonenode-charge-limit.service
+enable phonenode-wifi-mac.service
+enable phonenode-thermal.timer

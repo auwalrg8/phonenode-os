@@ -1,0 +1,11 @@
+[Unit]
+Description=PhoneNode OS battery charge limit (Samsung batt_full_capacity)
+Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/04-device-overlay.md
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/phonenode/device/charge-limit
+
+[Install]
+WantedBy=multi-user.target

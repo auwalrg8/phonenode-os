@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Set the battery charge limit on the Samsung Galaxy S20+ (T4.2).
+# Kernel: drivers/battery_v2 batt_full_capacity (stop at N %, resume at N-2 %),
+# reset to 0 at every boot. Fallback: store_mode (holds 60-70 %, one-way).
+# No-op with a log line when the nodes don't exist (other phones, QEMU).
+set -euo pipefail
+
+SYS="${PHONENODE_SYSFS:-/sys}"
+CONF="${PHONENODE_POWER_CONF:-/etc/default/phonenode-power}"
+B="${SYS}/class/power_supply/battery"
+CHARGE_LIMIT=80
+CHARGE_LIMIT_STORE_MODE_FALLBACK=yes
+# shellcheck source=/dev/null
+[[ -r "${CONF}" ]] && . "${CONF}"
+
+log() { echo "phonenode-charge-limit: $*"; }
+
+if ! [[ "${CHARGE_LIMIT}" =~ ^[0-9]+$ ]] || (( CHARGE_LIMIT > 100 )); then
+    log "CHARGE_LIMIT='${CHARGE_LIMIT}' in ${CONF} is not 0-100, leaving the battery alone"
+    exit 0
+fi
+
+state=""
+[[ -r "${B}/capacity" ]] && state="battery $(cat "${B}/capacity")% $(cat "${B}/status" 2> /dev/null || true)"
+
+if [[ -e "${B}/batt_full_capacity" ]]; then
+    echo "${CHARGE_LIMIT}" > "${B}/batt_full_capacity"
+    got="$(cat "${B}/batt_full_capacity" 2> /dev/null || echo '?')"
+    if [[ "${got}" != "${CHARGE_LIMIT}" ]]; then
+        log "wrote ${CHARGE_LIMIT} to batt_full_capacity but it reads back '${got}'"
+        exit 1
+    fi
+    if (( CHARGE_LIMIT == 0 || CHARGE_LIMIT == 100 )); then
+        log "no charge limit (CHARGE_LIMIT=${CHARGE_LIMIT}) ${state}"
+    else
+        log "charging stops at ${CHARGE_LIMIT}% and resumes at $((CHARGE_LIMIT - 2))% ${state}"
+    fi
+elif [[ -e "${B}/store_mode" && "${CHARGE_LIMIT_STORE_MODE_FALLBACK}" == yes ]] \
+        && (( CHARGE_LIMIT > 0 && CHARGE_LIMIT < 100 )); then
+    echo 1 > "${B}/store_mode"
+    log "no batt_full_capacity; using store mode instead (holds 60-70%, until reboot) ${state}"
+else
+    log "no Samsung charge-limit control under ${B}, nothing to do"
+fi

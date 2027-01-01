@@ -1,0 +1,12 @@
+# PhoneNode OS power settings (Samsung Galaxy S20+ overlay). Read at boot by
+# phonenode-charge-limit.service; restart it after editing.
+
+# Stop charging at this battery percentage. Charging resumes 2 % lower, and the
+# phone keeps running from the cable meanwhile (Samsung's "Protect battery").
+# 1-99 = limit, 0 or 100 = no limit. Project default: 80 (docs/decisions.md).
+CHARGE_LIMIT=80
+
+# Only used if the kernel has no batt_full_capacity node: yes = use Samsung's
+# store mode instead, which holds the battery between 60 and 70 %. Store mode
+# can't be switched off again until the next reboot.
+CHARGE_LIMIT_STORE_MODE_FALLBACK=yes

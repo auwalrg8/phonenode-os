@@ -1,0 +1,15 @@
+# PhoneNode OS thermal settings (Samsung Galaxy S20+ overlay). Read every minute
+# by phonenode-thermal.service (started by phonenode-thermal.timer).
+#
+# The kernel already throttles the SoC (passive trip at 83 C). The optional cap
+# below throttles earlier, to keep the case cooler under sustained load.
+
+# yes = cap the CPU clusters below while the hottest zone is above THERMAL_CAP_ABOVE_C.
+THERMAL_CAP_ENABLE=no
+# Cap at or above this temperature (C), release at or below THERMAL_CAP_RELEASE_C.
+THERMAL_CAP_ABOVE_C=75
+THERMAL_CAP_RELEASE_C=65
+# First CPU of each cluster to cap (Exynos 990: 0 = 0-3 little, 4 = 4-5 mid, 6 = 6-7 big).
+THERMAL_CAP_CPUS="4 6"
+# Highest frequency while capped, in kHz (the nearest available step at or below is used).
+THERMAL_CAP_MAX_KHZ=2002000

@@ -1,0 +1,7 @@
+[Unit]
+Description=PhoneNode OS thermal log and optional CPU cap
+Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/04-device-overlay.md
+
+[Service]
+Type=oneshot
+ExecStart=/opt/phonenode/device/thermal

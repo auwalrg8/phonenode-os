@@ -1,0 +1,15 @@
+[Unit]
+Description=PhoneNode OS stable Wi-Fi MAC address (from machine-id, never from EFS)
+Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/04-device-overlay.md
+# bcmdhd reads /sys/wifi/mac_addr when the firmware loads, i.e. on the first
+# `ip link set wlan0 up`. NetworkManager (or wpa_supplicant) does that, so run first.
+Before=network-pre.target NetworkManager.service wpa_supplicant.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/phonenode/device/wifi-mac
+
+[Install]
+WantedBy=multi-user.target

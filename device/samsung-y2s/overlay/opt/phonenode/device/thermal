@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Log all thermal zones to the journal, and optionally cap CPU clusters while
+# the hottest zone is above a threshold (T4.2). Run every minute by
+# phonenode-thermal.timer. Settings: /etc/default/phonenode-thermal.
+# No-op with a log line when there are no thermal zones (QEMU).
+set -euo pipefail
+
+SYS="${PHONENODE_SYSFS:-/sys}"
+CONF="${PHONENODE_THERMAL_CONF:-/etc/default/phonenode-thermal}"
+STATE="${PHONENODE_THERMAL_STATE:-/run/phonenode-thermal.capped}"
+THERMAL_CAP_ENABLE=no
+THERMAL_CAP_ABOVE_C=75
+THERMAL_CAP_RELEASE_C=65
+THERMAL_CAP_CPUS="4 6"
+THERMAL_CAP_MAX_KHZ=2002000
+# shellcheck source=/dev/null
+[[ -r "${CONF}" ]] && . "${CONF}"
+
+log() { echo "phonenode-thermal: $*"; }
+
+line=""; max=""; maxtype=""
+for z in "${SYS}"/class/thermal/thermal_zone*; do
+    [[ -r "${z}/temp" ]] || continue
+    t="$(cat "${z}/temp" 2> /dev/null)" || continue
+    [[ "${t}" =~ ^-?[0-9]+$ ]] || continue
+    type="$(cat "${z}/type" 2> /dev/null || basename "${z}")"
+    line+=" ${type}=$(awk -v t="${t}" 'BEGIN { printf "%.1f", t / 1000 }')"
+    if [[ -z "${max}" ]] || (( t > max )); then max="${t}"; maxtype="${type}"; fi
+done
+if [[ -z "${max}" ]]; then
+    log "no readable thermal zones under ${SYS}/class/thermal, nothing to do"
+    exit 0
+fi
+log "C:${line} (max ${maxtype})"
+
+[[ "${THERMAL_CAP_ENABLE}" == yes ]] || exit 0
+for v in THERMAL_CAP_ABOVE_C THERMAL_CAP_RELEASE_C THERMAL_CAP_MAX_KHZ; do
+    [[ "${!v}" =~ ^[0-9]+$ ]] || { log "${v}='${!v}' is not a number, cap disabled"; exit 0; }
+done
+
+# Highest available frequency <= cap (or the cap itself if the list is missing).
+pick_freq() {
+    local dir="$1" cap="$2" best="" f
+    if [[ -r "${dir}/scaling_available_frequencies" ]]; then
+        for f in $(cat "${dir}/scaling_available_frequencies"); do
+            (( f <= cap )) && { [[ -z "${best}" ]] || (( f > best )); } && best="${f}"
+        done
+    fi
+    echo "${best:-${cap}}"
+}
+
+set_cap() {   # set_cap cap|release
+    local cpu dir f
+    for cpu in ${THERMAL_CAP_CPUS}; do
+        dir="${SYS}/devices/system/cpu/cpu${cpu}/cpufreq"
+        if [[ ! -w "${dir}/scaling_max_freq" ]]; then
+            log "cpu${cpu}: no writable scaling_max_freq, skipped"
+            continue
+        fi
+        if [[ "$1" == cap ]]; then f="$(pick_freq "${dir}" "${THERMAL_CAP_MAX_KHZ}")"
+        else f="$(cat "${dir}/cpuinfo_max_freq")"; fi
+        echo "${f}" > "${dir}/scaling_max_freq"
+        log "cpu${cpu} cluster: max ${f} kHz"
+    done
+}
+
+if (( max >= THERMAL_CAP_ABOVE_C * 1000 )) && [[ ! -e "${STATE}" ]]; then
+    log "${maxtype} at or above ${THERMAL_CAP_ABOVE_C} C: capping"
+    set_cap cap
+    : > "${STATE}"
+elif (( max <= THERMAL_CAP_RELEASE_C * 1000 )) && [[ -e "${STATE}" ]]; then
+    log "all zones at or below ${THERMAL_CAP_RELEASE_C} C: releasing the cap"
+    set_cap release
+    rm -f "${STATE}"
+fi

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Give the Samsung S20+ Wi-Fi (BCM4375, bcmdhd) a stable MAC address (T4.2).
+#
+# The kernel variant we build (DHD_MAC_ADDR_EXPORT) takes the MAC from
+# /sys/wifi/mac_addr when the firmware loads, i.e. on the first
+# `ip link set wlan0 up`; with nothing written it invents a random one.
+# Android fills it in from EFS. We never touch EFS (docs/decisions.md): the
+# address is locally administered and derived from /etc/machine-id, so it is
+# stable across reboots (DHCP reservations work) but not the factory MAC.
+# No-op with a log line when the node doesn't exist (other phones, QEMU).
+set -euo pipefail
+
+SYS="${PHONENODE_SYSFS:-/sys}"
+MACHINE_ID="${PHONENODE_MACHINE_ID:-/etc/machine-id}"
+NODE="${SYS}/wifi/mac_addr"
+
+log() { echo "phonenode-wifi-mac: $*"; }
+
+if [[ ! -e "${NODE}" ]]; then
+    log "no ${NODE} (not Samsung's bcmdhd driver), nothing to do"
+    exit 0
+fi
+id="$(tr -d '\n' < "${MACHINE_ID}" 2> /dev/null || true)"
+if ! [[ "${id}" =~ ^[0-9a-f]{32}$ ]]; then
+    log "machine-id is not set up yet, leaving the driver's random MAC"
+    exit 0
+fi
+
+# Hash instead of using machine-id bytes directly (systemd's advice: don't
+# expose machine-id). First octet: locally administered (bit 1), unicast (bit 0 clear).
+h="$(printf 'phonenode-wifi-mac:%s' "${id}" | sha256sum | cut -c1-12)"
+first=$(( (16#${h:0:2} & 0xfc) | 0x02 ))
+mac="$(printf '%02x:%s:%s:%s:%s:%s' "${first}" "${h:2:2}" "${h:4:2}" "${h:6:2}" "${h:8:2}" "${h:10:2}")"
+
+flags="$(cat "${SYS}/class/net/wlan0/flags" 2> /dev/null || echo 0)"   # IFF_UP is bit 0
+if [[ "${flags}" =~ ^0x[0-9a-fA-F]+$|^[0-9]+$ ]] && (( flags & 1 )); then
+    log "wlan0 is already up: ${mac} applies from the next firmware load (ip link set wlan0 down; up)"
+fi
+echo "${mac}" > "${NODE}"
+got="$(tr -d '\n' < "${NODE}" 2> /dev/null || true)"
+if [[ "${got,,}" != "${mac}" ]]; then
+    log "wrote ${mac} to ${NODE} but it reads back '${got}'"
+    exit 1
+fi
+log "Wi-Fi MAC set to ${mac} (locally administered, from machine-id)"
