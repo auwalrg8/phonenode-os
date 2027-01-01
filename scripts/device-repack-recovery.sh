@@ -189,8 +189,15 @@ check_image() {
     size="$(stat -c %s "${img}")"
     [[ "${size}" -eq "${PARTITION_SIZE}" ]] || die "${img} is ${size} bytes, expected exactly ${PARTITION_SIZE}"
     [[ "$(head -c 8 "${img}")" == "ANDROID!" ]] || die "${img}: no boot image magic"
-    avbtool verify_image --image "${img}" --key "${AVB_DIR}/test/data/testkey_rsa4096.pem" > /dev/null \
-        || die "${img}: AVB footer does not verify"
+    # verify_image looks for the hashed data as <partition name>.img next to the image
+    local vdir ok=true
+    vdir="$(mktemp -d "${WORK_ROOT}/verify.XXXXXX")"
+    ln -s "$(realpath -- "${img}")" "${vdir}/recovery.img"
+    avbtool verify_image --image "${vdir}/recovery.img" \
+        --key "${AVB_DIR}/test/data/testkey_rsa4096.pem" > "${vdir}/verify.log" 2>&1 || ok=false
+    [[ "${ok}" == "true" ]] || cat "${vdir}/verify.log" >&2
+    rm -rf -- "${vdir}"
+    [[ "${ok}" == "true" ]] || die "${img}: AVB footer does not verify"
 }
 
 inner_selftest() {
