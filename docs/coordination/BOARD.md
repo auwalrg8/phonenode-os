@@ -7,7 +7,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T0.1 | Repo skeleton, docs, licence, submodule | Lead | done | M0 |
 | T0.2 | Create public GitHub repo `phonenode-os` and push | Lead | done | approved by owner 2027-01-01 |
 | T0.3 | Kickoff X post | Owner | todo | draft in `social/x/` |
-| T1.1 | Get SSH key access to the test server; record specs (arch, KVM, RAM, disk) | OS-Build | blocked | owner adds the public key |
+| T1.1 | Get SSH key access to the test server; record specs (arch, KVM, RAM, disk) | OS-Build | doing | key access works 2027-01-01. x86_64, 16 cores, Docker + buildx present, arm64 binfmt already registered, no qemu-system-aarch64 |
 | T1.2 | Read upstream `packages/os` build (build.sh, Dockerfile, vm.sh); write a build plan in docs/build/01 | OS-Build | done | f91a420: plan in docs/build/01 |
 | T1.3 | Build stock generic arm64 umbrelOS on the server | OS-Build | todo | after T1.1, T1.2 |
 | T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | todo | |
@@ -21,5 +21,5 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | doing | model confirmed 2027-01-01 |
 
 ## Questions for the owner
-- Current ROM and recovery on the S20+ (e.g. LineageOS + TWRP)
-- Add the Lead SSH public key to the test server
+- Recovery on the S20+: Lineage Recovery or TWRP? (ROM is LineageOS)
+- Approve installing qemu-system-arm, qemu-utils, qemu-efi-aarch64 on the server (for T1.4)

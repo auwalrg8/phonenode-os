@@ -8,7 +8,7 @@
 | Model number | **SM-G985F/DS** (Galaxy S20+, international, dual SIM) |
 | SoC | **Samsung Exynos 990** (spec sheet; confirm in the About screen or `getprop ro.board.platform`) |
 | RAM / internal storage | 8 GB / 128 GB (spec sheet), microSD slot |
-| Current ROM / recovery | TBD (custom ROM installed) |
+| Current ROM / recovery | LineageOS (recovery TBD: Lineage Recovery or TWRP) |
 | Bootloader | unlocked |
 | Battery removable? | TBD |
 | USB-OTG works with powered SSD? | TBD |
