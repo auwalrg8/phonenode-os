@@ -45,7 +45,7 @@ BASE_NAME="lineage-recovery-y2s-20261226"       # LineageOS 24.0 nightly
 BASE_URL="https://mirrorbits.lineageos.org/full/y2s/20261226/recovery.img"
 BASE_SHA256="a27181e7266f32cab223e97cd41a25d8399bc8dc9706d747429831bf9ecd036a"
 
-TOOL_IMAGE="phonenode/device-kernel-builder:1"
+TOOL_IMAGE="phonenode/device-kernel-builder:2"
 OWNER_LABEL="org.phonenode.owner=device"
 PARTITION_SIZE=69009408                          # BOARD_RECOVERYIMAGE_PARTITION_SIZE
 DTB_CFG="device/samsung-y2s/dtb.cfg"

@@ -7,6 +7,9 @@
 # Everything runs on x86_64 and targets arm64 by cross-compiling, so no
 # binfmt/QEMU is needed or touched.
 #
+# Tag :2 adds lz4, e2fsprogs, erofs-utils and android-sdk-libsparse-utils for
+# scripts/device-extract-firmware.sh (T4.3); everything else is unchanged.
+#
 # Build: scripts/device-build-kernel.sh image
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
@@ -17,13 +20,17 @@ RUN apt-get update && \
         binutils \
         bison \
         ca-certificates \
+        android-sdk-libsparse-utils \
         cpio \
+        e2fsprogs \
+        erofs-utils \
         flex \
         gcc \
         git \
         libc6-dev \
         libelf-dev \
         libssl-dev \
+        lz4 \
         make \
         perl \
         python3 \
@@ -34,4 +41,4 @@ RUN apt-get update && \
 
 LABEL project="phonenode" \
       org.phonenode.owner="device" \
-      org.phonenode.purpose="Host tools to cross-compile the downstream Exynos 990 kernel"
+      org.phonenode.purpose="Host tools to cross-compile the downstream Exynos 990 kernel and unpack stock firmware"
