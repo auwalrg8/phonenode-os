@@ -8,12 +8,20 @@
 | Model number | **SM-G985F/DS** (Galaxy S20+, international, dual SIM) |
 | SoC | **Samsung Exynos 990** (spec sheet; confirm in the About screen or `getprop ro.board.platform`) |
 | RAM / internal storage | 8 GB / 128 GB (spec sheet), microSD slot |
-| Current ROM / recovery | LineageOS (recovery TBD: Lineage Recovery or TWRP) |
+| Current ROM / recovery | LineageOS. Docs cover **both** Lineage Recovery and TWRP |
 | Bootloader | unlocked |
 | Battery removable? | TBD |
 | USB-OTG works with powered SSD? | TBD |
 | Charge while OTG? | TBD |
 | postmarketOS port exists? | TBD (check wiki.postmarketos.org device list) |
+
+## Second test device
+
+| Field | Value |
+|---|---|
+| Model | **Samsung Galaxy Note 10 Lite** (exact model number TBD, e.g. SM-N770F) |
+| SoC | Samsung Exynos 9810 (spec sheet; verify) |
+| Status | planned after the S20+. Support both Lineage Recovery and TWRP |
 
 ## Why the SoC matters
 
