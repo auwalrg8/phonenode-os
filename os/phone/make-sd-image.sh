@@ -61,10 +61,52 @@ test -s "${INITRD}" || { log "ERROR: ${INITRD#"${ROOT_DIR}"} missing"; exit 1; }
 # The S20+ recovery image has room for at most INITRD_MAX_BYTES of initramfs
 # next to the current kernel, and Device-Kernel's repack only takes gzip
 # (docs/build/03). Check both here so every build reports them.
-magic="$(head -c 2 "${INITRD}" | od -An -tx1 | tr -d ' \n')"
-[ "${magic}" = "1f8b" ] || { log "ERROR: initramfs is not gzip (magic ${magic}); COMPRESS=gzip missing?"; exit 1; }
+#
+# initramfs-tools (0.148 in trixie) may prepend uncompressed "early" cpio
+# archives: already-compressed modules (*.ko.xz) and firmware go there instead
+# of being compressed twice. The kernel reads concatenated archives. So: walk
+# the leading uncompressed newc cpio archives, then require gzip for the rest.
+# read_at <offset> <count>: exact byte range (dd, so no SIGPIPE under pipefail).
+read_at() { dd if="${INITRD}" bs=64K iflag=skip_bytes,count_bytes skip="$1" count="$2" status=none; }
+hex_at() { read_at "$1" "$2" | od -An -tx1 -v | tr -d ' \n'; }
 initrd_bytes="$(stat -c %s "${INITRD}")"
-log "initramfs ${KVER}: ${initrd_bytes} bytes gzip (limit ${INITRD_MAX_BYTES})"
+off=0; early_bytes=0; segments=""
+while :; do
+    m="$(hex_at "${off}" 6)"
+    case "${m}" in
+        303730373031*|303730373032*)   # "070701" / "070702": newc cpio, uncompressed
+            seg_start="${off}"
+            while :; do
+                h="$(read_at "${off}" 110)"
+                case "${h:0:6}" in 070701|070702) ;; *) log "ERROR: bad cpio header at byte ${off}"; exit 1 ;; esac
+                fsz=$((16#${h:54:8})); nsz=$((16#${h:94:8}))
+                name="$(read_at $((off + 110)) $((nsz - 1)))"
+                off=$(( (off + 110 + nsz + 3) & ~3 ))
+                off=$(( (off + fsz + 3) & ~3 ))
+                [ "${name}" = "TRAILER!!!" ] && break
+                [ "${off}" -lt "${initrd_bytes}" ] || { log "ERROR: cpio archive runs past the end of the file"; exit 1; }
+            done
+            # Skip the zero padding after the trailer.
+            zeros="$(read_at "${off}" 65536 | od -An -tx1 -v | tr -s ' \n' '\n' | awk 'NF && !done { if ($1 == "00") n++; else done = 1 } END { print n + 0 }')"
+            off=$((off + zeros))
+            early_bytes=$((early_bytes + off - seg_start))
+            segments="${segments}cpio:$((off - seg_start)) "
+            ;;
+        1f8b*)
+            segments="${segments}gzip:$((initrd_bytes - off))"
+            break
+            ;;
+        "")
+            log "ERROR: initramfs has only uncompressed early archives, no gzip main archive"; exit 1 ;;
+        *)
+            log "ERROR: initramfs main archive at byte ${off} is not gzip (starts ${m:0:8}); COMPRESS=gzip missing? zstd/xz are refused by the recovery repack"
+            exit 1 ;;
+    esac
+done
+log "initramfs ${KVER}: ${initrd_bytes} bytes (limit ${INITRD_MAX_BYTES}); segments: ${segments}"
+if [ "${early_bytes}" -gt 0 ]; then
+    log "NOTE: ${early_bytes} bytes of uncompressed early cpio before the gzip archive (the recovery repack must accept this)"
+fi
 if [ "${initrd_bytes}" -gt "${INITRD_MAX_BYTES}" ]; then
     log "ERROR: initramfs is $((initrd_bytes - INITRD_MAX_BYTES)) bytes over the recovery image budget"
     exit 1
