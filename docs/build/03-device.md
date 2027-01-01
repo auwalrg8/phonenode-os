@@ -9,7 +9,7 @@
 Why:
 
 - **Mainline is not ready for the S20+ in the near term.** Upstream Linux (up to 7.3) has Exynos 990 SoC support and device trees for four siblings, but **no S20+ (`y2s`) device tree** and **no Exynos 990 UFS, PMIC, PCIe/Wi-Fi or serial support**. A near-complete port exists for the S20 Ultra (`z3s`), but it is a single-person, out-of-tree 6.12-next fork that needs a shim bootloader (uniLoader). Bringing that to the S20+ is real porting work with no upstream to lean on.
-- **The downstream kernel already runs this exact phone** (LineageOS), with UFS, USB, display, Wi-Fi and charging. Its config misses **29 of our 95 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
+- **The downstream kernel already runs this exact phone** (LineageOS), with UFS, USB, display, Wi-Fi and charging. Its config misses **28 of our 94 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
 - **The 4.19 gaps are warnings, not breakage,** for umbrelOS (details below). Nothing in umbreld uses cpuset or the freezer. systemd handles a missing `cpu.idle` by logging a warning.
 
 Main risks: 4.19 is end-of-life upstream, and the Samsung drivers were written for Android userspace (USB gadget, Wi-Fi firmware paths). Also, the bootloader **ignores the boot.img command line**, so `root=` and the rest must be compiled into the kernel.
@@ -80,7 +80,7 @@ We ran `scripts/device-check-kconfig.sh` on `exynos9830_defconfig` + `y2s.config
 
 | Tier | Met | Missing |
 |---|---|---|
-| required | 66/95 | `FHANDLE`, `IPC_NS`, `USER_NS`, `CGROUP_NS`, `SYSVIPC`, `POSIX_MQUEUE`, `CGROUP_PIDS`, `CGROUP_DEVICE`, `VFAT_FS`, `BRIDGE`, `BRIDGE_NETFILTER`, the nf_tables set (`NF_TABLES`, `_INET`, `_IPV4`, `_IPV6`, `NFT_COMPAT`, `NFT_CT/NAT/MASQ/REDIR/REJECT/FIB_IPV4/FIB_IPV6`), `NETFILTER_XT_MATCH_ADDRTYPE`, `NETFILTER_XT_MATCH_IPVS`, `IP_VS`, `IP6_NF_NAT`, `IP6_NF_TARGET_MASQUERADE`. Must be off but is on: `FW_LOADER_USER_HELPER` |
+| required | 66/94 | `FHANDLE`, `IPC_NS`, `USER_NS`, `SYSVIPC`, `POSIX_MQUEUE`, `CGROUP_PIDS`, `CGROUP_DEVICE`, `VFAT_FS`, `BRIDGE`, `BRIDGE_NETFILTER`, the nf_tables set (`NF_TABLES`, `_INET`, `_IPV4`, `_IPV6`, `NFT_COMPAT`, `NFT_CT/NAT/MASQ/REDIR/REJECT/FIB_IPV4/FIB_IPV6`), `NETFILTER_XT_MATCH_ADDRTYPE`, `NETFILTER_XT_MATCH_IPVS`, `IP_VS`, `IP6_NF_NAT`, `IP6_NF_TARGET_MASQUERADE`. Must be off but is on: `FW_LOADER_USER_HELPER` |
 | bringup | 12/15 | `VT`, `FRAMEBUFFER_CONSOLE`, `USB_CONFIGFS_ECM` (NCM and RNDIS are already on) |
 | recommended | 17/37 | AppArmor, zstd (crypto + initramfs), squashfs, `AUTOFS_FS`, `CHECKPOINT_RESTORE`, UAS, exFAT, cgroup extras |
 
@@ -197,6 +197,24 @@ scripts/device-build-kernel.sh status
 ```
 
 Outputs in `~/phonenode/device/artifacts/<UTC time>-0d6cd86ea14b/`: `Image`, `dtbs/`, `config`, `System.map`, `kconfig-check.txt`, `merge-warnings.txt`, `merge.log`, `build.log`, `manifest.txt` (pins, toolchain version, cmdline, image size), `SHA256SUMS`.
+
+### First build result (2027-01-01)
+
+Run on the test server from repo commit `bf96d02` (artifacts `~/phonenode/device/artifacts/20270101T141220Z-0d6cd86ea14b/`):
+
+| Item | Result |
+|---|---|
+| Gates | LTO_CLANG on. `phonenode.config` required **94/94**, bringup 15/15, recommended 34/37. y2s fragment 4/4 |
+| Not applied (don't exist or can't apply on 4.19) | `RD_ZSTD` (needs 5.9, so a gzip initramfs), `CGROUP_HUGETLB` (no `HUGETLBFS` in this config), `EXFAT_FS` (needs 5.7) |
+| `uname -r` | `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` |
+| Image | **43 419 664 bytes**, SHA-256 `a2910858a76a2858e7de6dd3c450f4465131e13edc17bbe321b36921ae29813a`. Leaves ~22 MiB of the 65.8 MiB recovery partition for initramfs + DTB |
+| DTBs | `exynos9830.dtb` + 8 board `.dtbo` |
+| Compile time | ~8 min at 6 CPUs (nice/ionice idle, host load ~11) |
+| Toolchain | Android clang 12.0.5 (r416183b, build 7284624) |
+
+The first attempt (same day) stopped at the required-options gate on `CGROUP_NS`. That option doesn't exist in any kernel: cgroup namespaces are always built in. It was removed from the fragment in `bf96d02`. So the gate works as intended.
+
+Not known yet: whether this LineageOS kernel boots on the owner's **stock** bootloader (rev N). See T3.8.
 
 ## Safety plan (updated)
 
