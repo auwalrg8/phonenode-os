@@ -9,7 +9,7 @@
 Why:
 
 - **Mainline is not ready for the S20+ in the near term.** Upstream Linux (up to 7.3) has Exynos 990 SoC support and device trees for four siblings, but **no S20+ (`y2s`) device tree** and **no Exynos 990 UFS, PMIC, PCIe/Wi-Fi or serial support**. A near-complete port exists for the S20 Ultra (`z3s`), but it is a single-person, out-of-tree 6.12-next fork that needs a shim bootloader (uniLoader). Bringing that to the S20+ is real porting work with no upstream to lean on.
-- **The downstream kernel already runs this exact phone** (LineageOS), with UFS, USB, display, Wi-Fi and charging. Its config misses **29 of our 95 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
+- **The downstream kernel already runs this exact phone** (LineageOS), with UFS, USB, display, Wi-Fi and charging. Its config misses **28 of our 94 required options**, all plain Kconfig toggles: namespaces, nftables, bridge, `FHANDLE`, VFAT and so on. No driver work is needed. A third-party project reports Docker **validated on an SM-G985F** with this kernel plus similar toggles.
 - **The 4.19 gaps are warnings, not breakage,** for umbrelOS (details below). Nothing in umbreld uses cpuset or the freezer. systemd handles a missing `cpu.idle` by logging a warning.
 
 Main risks: 4.19 is end-of-life upstream, and the Samsung drivers were written for Android userspace (USB gadget, Wi-Fi firmware paths). Also, the bootloader **ignores the boot.img command line**, so `root=` and the rest must be compiled into the kernel.
@@ -80,7 +80,7 @@ We ran `scripts/device-check-kconfig.sh` on `exynos9830_defconfig` + `y2s.config
 
 | Tier | Met | Missing |
 |---|---|---|
-| required | 66/95 | `FHANDLE`, `IPC_NS`, `USER_NS`, `CGROUP_NS`, `SYSVIPC`, `POSIX_MQUEUE`, `CGROUP_PIDS`, `CGROUP_DEVICE`, `VFAT_FS`, `BRIDGE`, `BRIDGE_NETFILTER`, the nf_tables set (`NF_TABLES`, `_INET`, `_IPV4`, `_IPV6`, `NFT_COMPAT`, `NFT_CT/NAT/MASQ/REDIR/REJECT/FIB_IPV4/FIB_IPV6`), `NETFILTER_XT_MATCH_ADDRTYPE`, `NETFILTER_XT_MATCH_IPVS`, `IP_VS`, `IP6_NF_NAT`, `IP6_NF_TARGET_MASQUERADE`. Must be off but is on: `FW_LOADER_USER_HELPER` |
+| required | 66/94 | `FHANDLE`, `IPC_NS`, `USER_NS`, `SYSVIPC`, `POSIX_MQUEUE`, `CGROUP_PIDS`, `CGROUP_DEVICE`, `VFAT_FS`, `BRIDGE`, `BRIDGE_NETFILTER`, the nf_tables set (`NF_TABLES`, `_INET`, `_IPV4`, `_IPV6`, `NFT_COMPAT`, `NFT_CT/NAT/MASQ/REDIR/REJECT/FIB_IPV4/FIB_IPV6`), `NETFILTER_XT_MATCH_ADDRTYPE`, `NETFILTER_XT_MATCH_IPVS`, `IP_VS`, `IP6_NF_NAT`, `IP6_NF_TARGET_MASQUERADE`. Must be off but is on: `FW_LOADER_USER_HELPER` |
 | bringup | 12/15 | `VT`, `FRAMEBUFFER_CONSOLE`, `USB_CONFIGFS_ECM` (NCM and RNDIS are already on) |
 | recommended | 17/37 | AppArmor, zstd (crypto + initramfs), squashfs, `AUTOFS_FS`, `CHECKPOINT_RESTORE`, UAS, exFAT, cgroup extras |
 

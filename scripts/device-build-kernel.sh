@@ -192,6 +192,7 @@ inner_build() {
         : > "${artifacts}/merge-warnings.txt"
         grep -hE '^(CONFIG_[A-Za-z0-9_]+=|# CONFIG_[A-Za-z0-9_]+ is not set$)' \
             "${KERNEL_DIR}/arch/arm64/configs/${DEVICE_CONFIG}" "${common}" "${REPO_DIR}/${DEVICE_FRAGMENT}" |
+        tr -d '\r' | sed 's/[[:space:]]*$//' |   # the tree's y2s.config has CRLF line endings
         while IFS= read -r want; do
             sym="$(sed -E 's/^# (CONFIG_[A-Za-z0-9_]+) is not set$/\1/; s/=.*//' <<< "${want}")"
             if [[ "${want}" == "# "* ]]; then

@@ -71,7 +71,7 @@ Recommended for systemd: `AUTOFS_FS` (named `AUTOFS4_FS` before 4.18), `CHECKPOI
 |---|---|
 | `NAMESPACES`, `UTS_NS`, `IPC_NS`, `PID_NS`, `NET_NS` | Docker (check-config.sh "Generally Necessary") |
 | `USER_NS` | systemd `PrivateUsers=`, umbreld's bubblewrap sandbox (`modules/utilities/sandbox.ts` runs every untrusted decoder as nobody in a user namespace) |
-| `CGROUP_NS` | Docker on cgroup v2 gives each container a private cgroup namespace by default |
+| (no option) | Docker on cgroup v2 gives each container a private cgroup namespace by default. Cgroup namespaces have no Kconfig symbol: they are always built with `CGROUPS` (Linux ≥ 4.6, `kernel/cgroup/Makefile`). |
 | `SYSVIPC`, `POSIX_MQUEUE`, `KEYS` | Docker (`/dev/mqueue` bind-mount, keyring per container) |
 | `MEMCG`, `CGROUP_SCHED`, `FAIR_GROUP_SCHED`, `CFS_BANDWIDTH`, `CGROUP_PIDS`, `CGROUP_FREEZER`, `CGROUP_DEVICE`, `CGROUP_CPUACCT`, `CPUSETS`, `BLK_CGROUP` | Docker resource limits. umbreld gives each sandboxed command its own cgroup with memory, CPU and pid limits. |
 | `CGROUP_BPF`, `BPF`, `BPF_SYSCALL` | On cgroup v2, device access control for containers is a BPF program (runc). Also systemd `IPAddressDeny=` etc. |
