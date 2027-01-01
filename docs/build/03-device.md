@@ -1,6 +1,6 @@
 # M3: Booting on the Samsung test phone
 
-> Status: blocked until the model number is known. Owner: Device-Kernel session.
+> Status: not started. Target: **SM-G985F/DS** (Galaxy S20+, Exynos 990). Owner: Device-Kernel session.
 
 ## Safety plan
 1. Back up the current ROM and partitions (TWRP backup if available).

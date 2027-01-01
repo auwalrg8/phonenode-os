@@ -5,9 +5,9 @@
 | Field | Value |
 |---|---|
 | Brand | Samsung |
-| Model number (e.g. SM-A505F) | **TBD** |
-| SoC (Exynos / Snapdragon, exact chip) | **TBD** |
-| RAM / internal storage | TBD |
+| Model number | **SM-G985F/DS** (Galaxy S20+, international, dual SIM) |
+| SoC | **Samsung Exynos 990** (spec sheet; confirm in the About screen or `getprop ro.board.platform`) |
+| RAM / internal storage | 8 GB / 128 GB (spec sheet), microSD slot |
 | Current ROM / recovery | TBD (custom ROM installed) |
 | Bootloader | unlocked |
 | Battery removable? | TBD |
