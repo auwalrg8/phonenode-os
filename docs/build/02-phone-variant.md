@@ -176,9 +176,23 @@ scripts/os-kvm-builder.sh boot-arm64 -- --image <…>/phonenode-sd.img --kernel 
 | D8 | The phone build defaults to upstream's builder name (`umbrelos-buildkit-v0.34.1`) | In the build VM this reuses T1.3's cache, so only the phone base and stages after it rebuild. Shared stages (UI, LiteRT-LM, avahi, watchman) come from cache |
 | D9 | USB gadget: configfs NCM, Linux Foundation multifunction IDs (`1d6b:0104`), MACs derived from `/etc/machine-id`, skips cleanly without a UDC (QEMU) | Standard configfs setup; stable addresses per device; the same rootfs boots in QEMU |
 | D10 | Probe (task a) ran on the **host** with a dedicated `phonenode` buildx builder, not in the build VM | Native amd64 and tiny, so no emulation and no binfmt are involved. The VM stays untouched while T1.3 runs |
-| D11 | After binding, the gadget script renames the function's netdev to `usb0` (`ip link set � name usb0`). It reads `functions/<f>/ifname` only after the UDC bind. `--usb-function rndis` (build arg `USB_FUNCTION`, stored in `/etc/default/phonenode-usb-gadget`) adds RNDIS with Microsoft OS descriptors for older Windows hosts. NCM stays the default | Device-Kernel (T3.9): on the y2s kernel the NCM netdev only appears at bind, is named `ncm0`, and its ifname is read-only. Reading ifname before bind dereferences a NULL net_device. Renaming keeps one NetworkManager profile (`usb0`) for every kernel and function, and matches the debug initramfs. The phone's UDC is `10e00000.dwc3`; it is still auto-detected from `/sys/class/udc` |
+| D11 | After binding, the gadget script renames the function's netdev to `usb0` (`ip link set … name usb0`). It reads `functions/<f>/ifname` only after the UDC bind. `--usb-function rndis` (build arg `USB_FUNCTION`, stored in `/etc/default/phonenode-usb-gadget`) adds RNDIS with Microsoft OS descriptors for older Windows hosts. NCM stays the default | Device-Kernel (T3.9): on the y2s kernel the NCM netdev only appears at bind, is named `ncm0`, and its ifname is read-only. Reading ifname before bind dereferences a NULL net_device. Renaming keeps one NetworkManager profile (`usb0`) for every kernel and function, and matches the debug initramfs. The phone's UDC is `10e00000.dwc3`; it is still auto-detected from `/sys/class/udc` |
+| D12 | T2.6: `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the root at packaging (root-owned, existing directory modes kept). It refuses an overlay that contains `/data`, `/etc/fstab`, `/etc/hostname`, `/etc/hosts` or `/etc/phonenode-kernel-version`. Units are enabled with symlinks built from their `[Install]` `WantedBy=`/`RequiredBy=`. If the overlay ships `*.preset` files, only their `enable` lines count; otherwise every unit it ships with an `[Install]` section is enabled. Template units need a `.wants` symlink in the overlay | docs/decisions.md: device files live in `device/<model>/overlay/`, and the rootfs stays device-neutral. The tooling image has no systemctl, and these symlinks are exactly what `systemctl enable` creates. The fixed files are set by packaging itself (D3) |
+| D13 | T2.6: `--firmware-dir <dir>` copies owner-supplied firmware into `/usr/lib/firmware` (root, 0644). The directory must be outside the repository. Both scripts print a warning, BUILD-INFO gets `firmware=owner-supplied` (otherwise `firmware=none`), `/etc/phonenode-image-info` is written in the root, and `NOT-FOR-DISTRIBUTION.txt` is written next to the image (removed again by a packaging run without firmware) | docs/decisions.md: BCM4375 firmware is never committed or distributed. The markers keep an owner-only image from being mistaken for a publishable one. `/usr/lib` because the rootfs is usrmerged (`/lib` is a symlink) |
 
 ## Steps
+
+### 2027-01-01: T2.6 packaging test, on the test server host
+
+Fake usrmerged rootfs tar (about 100 KB) under `~/phonenode/os-build/t26-test/`, tool image `phonenode/kvm-builder:2` (3f9e9e5c742c, built on the host by the script, labelled), 64 + 16 MiB image. Checked the result with `debugfs` on the root partition. The test dir was removed afterwards.
+
+| Case | Result |
+|---|---|
+| A: overlay with a preset + firmware | hostname and fstab set, overlay file present, only the preset's unit enabled (`multi-user.target.wants` symlink → `/etc/systemd/system/…`), firmware root 0644 (source was 0600), `/etc` stays 0755 (overlay's was 0777), `/etc/phonenode-image-info` written, BUILD-INFO `firmware=owner-supplied`, NOT-FOR-DISTRIBUTION.txt present, SHA256SUMS OK |
+| B: no options | BUILD-INFO `firmware=none`, NOT-FOR-DISTRIBUTION.txt removed, earlier `image_*` lines replaced |
+| C: overlay containing `data/` | refused |
+| D: `--firmware-dir` inside the repo | refused |
+| E: overlay without a preset | both units enabled, `RequiredBy=basic.target` → `basic.target.requires` |
 
 ### 2027-01-01: task (a) named-context probe, on the test server host
 ```bash
