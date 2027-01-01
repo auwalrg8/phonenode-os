@@ -37,7 +37,7 @@ Details: [docs/architecture.md](docs/architecture.md).
 | M0 | Repo, docs, licensing, coordination | done |
 | M1 | Build stock arm64 umbrelOS from source, boot in QEMU | in progress: build running |
 | M2 | "-phone" build variant with a swappable kernel, boots in QEMU | designed |
-| M3 | Boot on the Galaxy S20+ (test boot via recovery partition, umbrelOS on microSD) | feasibility done, kernel build next |
+| M3 | Boot on the Galaxy S20+ (test boot via recovery partition, umbrelOS on microSD) | feasibility done; **S20+ kernel built** with all umbrelOS/Docker requirements |
 | M4 | Usable node: Wi-Fi, USB-OTG SSD, Bitcoin Node syncing | planned |
 | M5 | One-step flash + release images | planned |
 
