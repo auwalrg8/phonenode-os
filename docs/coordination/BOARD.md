@@ -18,9 +18,13 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T2.4 | Decide security module for the phone: SELinux off, or AppArmor | Lead (decision) | done | owner 2027-01-01: SELinux off for first boot, AppArmor later |
 | T3.1 | Write `device/common/kernel-requirements.md` (Docker + umbrelOS needs) | Device-Kernel | done | 8621512 + scripts/device-check-kconfig.sh |
 | T3.2 | Research Samsung + postmarketOS: boot.img, Heimdall, recovery test boot, lk2nd | Device-Kernel | todo | folded into T3.3 for the S20+ |
-| T3.4 | Backup and test-boot procedures for **both** Lineage Recovery and TWRP (docs/build/03) | Device-Kernel | todo | owner decision 2027-01-01 |
+| T3.4 | Backup and test-boot procedures for **both** Lineage Recovery and TWRP (docs/build/03) | Device-Kernel | doing | owner decision 2027-01-01 |
 | T3.5 | Second device: Galaxy Note 10 Lite (Exynos 9810). Quick feasibility notes after T3.3 | Device-Kernel | todo | model number TBD |
-| T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | doing | model confirmed 2027-01-01 |
+| T3.6 | Build the LineageOS universal9830 kernel (y2s) with our fragment + SELINUX_BOOTPARAM + CONFIG_CMDLINE, LLVM=1 LLVM_IAS=1, in a labelled container on the server (cross-compile, no binfmt) | Device-Kernel | todo | after T3.4 |
+| T3.7 | Repack LineageOS recovery.img with our kernel + initramfs (rootfs on microSD) | Device-Kernel | todo | after T3.6 and M2 rootfs |
+| T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | done | 1eecc9d: start on downstream LineageOS 4.19 (66/95 required options met, all gaps are Kconfig toggles). Mainline is phase 2 |
 
 ## Questions for the owner
+- Is LineageOS rooted? Which LineageOS version? Is a microSD card (≥ 64 GB) available?
+- Run the read-only adb checks at the end of docs/build/03-device.md and paste the output
 - Exact model number of the Note 10 Lite (Settings → About phone)
