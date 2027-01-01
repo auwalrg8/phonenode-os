@@ -1,4 +1,5 @@
-# PhoneNode OS: USB network to a laptop (USB NCM gadget, phonenode-usb-gadget.service).
+# PhoneNode OS: USB network to a laptop (USB NCM or RNDIS gadget, phonenode-usb-gadget.service).
+# The gadget script renames the netdev (ncm0/rndis0 on the y2s kernel) to usb0.
 # NetworkManager shares this link: the phone is 10.42.0.1 and its dnsmasq hands
 # the laptop an address. SSH and the web UI are then at 10.42.0.1.
 [connection]

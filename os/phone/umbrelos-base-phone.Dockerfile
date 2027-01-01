@@ -43,8 +43,13 @@ RUN apt-get install --yes --no-install-recommends initramfs-tools kmod fdisk
 # Phone overlay: initramfs config, USB gadget, NetworkManager connection,
 # first-boot data grow. Paths don't overlap upstream's overlay, which the final
 # stage copies on top later.
+# USB_FUNCTION: ncm (default) or rndis (older Windows hosts), written to
+# /etc/default/phonenode-usb-gadget.
+ARG USB_FUNCTION=ncm
 COPY --from=phone-overlay / /
-RUN chmod 0600 /etc/NetworkManager/system-connections/phonenode-usb.nmconnection && \
+RUN case "${USB_FUNCTION}" in ncm|rndis) ;; *) echo "bad USB_FUNCTION ${USB_FUNCTION}" >&2; exit 1 ;; esac && \
+    sed -i "s/^USB_FUNCTION=.*/USB_FUNCTION=${USB_FUNCTION}/" /etc/default/phonenode-usb-gadget && \
+    chmod 0600 /etc/NetworkManager/system-connections/phonenode-usb.nmconnection && \
     chmod 0755 /opt/phonenode/usb-gadget /opt/phonenode/grow-data && \
     systemctl enable phonenode-usb-gadget.service phonenode-grow-data.service
 

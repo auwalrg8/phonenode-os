@@ -1,12 +1,57 @@
 #!/usr/bin/env bash
-# Set up (start) or remove (stop) a USB NCM network gadget through configfs.
-# Needs CONFIG_USB_CONFIGFS_NCM and a USB device controller (UDC). Without a
-# UDC (e.g. under QEMU) it exits 0 and does nothing.
+# Set up (start) or remove (stop) a USB network gadget through configfs.
+# Function: NCM (default) or RNDIS, from /etc/default/phonenode-usb-gadget.
+# Needs CONFIG_USB_CONFIGFS_NCM (or _RNDIS) and a USB device controller (UDC).
+# Without a UDC (e.g. under QEMU) it exits 0 and does nothing.
+#
+# The network interface is always renamed to usb0 after binding, because
+# phonenode-usb.nmconnection matches usb0. On the S20+ y2s 4.19 kernel the
+# netdev only appears at UDC bind and is named ncm0 (or rndis0), and the
+# function's ifname is read-only. Never read functions/*/ifname before the
+# gadget is bound: on that kernel it dereferences a NULL net_device.
 set -euo pipefail
 
 G=/sys/kernel/config/usb_gadget/phonenode
+CONF=/etc/default/phonenode-usb-gadget
+IFNAME=usb0
 
 log() { echo "phonenode-usb-gadget: $*"; }
+
+USB_FUNCTION=ncm
+# shellcheck source=/dev/null
+[ -r "${CONF}" ] && . "${CONF}"
+case "${USB_FUNCTION}" in
+    ncm|rndis) ;;
+    *) log "unknown USB_FUNCTION '${USB_FUNCTION}' in ${CONF}, using ncm"; USB_FUNCTION=ncm ;;
+esac
+F="${USB_FUNCTION}.usb0"
+
+# Rename the bound function's netdev to usb0. Only call after binding.
+rename_netdev() {
+    local cur="" i
+    for i in $(seq 1 50); do
+        cur="$(cat "${G}/functions/${F}/ifname" 2> /dev/null || true)"
+        if [ -n "${cur}" ] && [ -e "/sys/class/net/${cur}" ]; then
+            break
+        fi
+        cur=""
+        sleep 0.1
+    done
+    if [ -z "${cur}" ]; then
+        log "WARNING: no network interface for ${F} after binding"
+        return 0
+    fi
+    if [ "${cur}" = "${IFNAME}" ]; then
+        return 0
+    fi
+    if [ -e "/sys/class/net/${IFNAME}" ]; then
+        log "WARNING: ${IFNAME} already exists, leaving ${cur} as is"
+        return 0
+    fi
+    ip link set dev "${cur}" down
+    ip link set dev "${cur}" name "${IFNAME}"
+    log "renamed ${cur} to ${IFNAME}"
+}
 
 start() {
     modprobe libcomposite 2> /dev/null || true
@@ -47,25 +92,47 @@ start() {
     echo "PhoneNode OS" > "${G}/strings/0x409/manufacturer"
     echo "PhoneNode OS USB network" > "${G}/strings/0x409/product"
 
-    mkdir -p "${G}/functions/ncm.usb0"
-    echo "${host_mac}" > "${G}/functions/ncm.usb0/host_addr"
-    echo "${dev_mac}" > "${G}/functions/ncm.usb0/dev_addr"
+    if ! mkdir -p "${G}/functions/${F}"; then
+        log "kernel lacks USB_CONFIGFS_${USB_FUNCTION^^}, removing the gadget"
+        rmdir "${G}/strings/0x409" "${G}" 2> /dev/null || true
+        exit 0
+    fi
+    echo "${host_mac}" > "${G}/functions/${F}/host_addr"
+    echo "${dev_mac}" > "${G}/functions/${F}/dev_addr"
 
     mkdir -p "${G}/configs/c.1/strings/0x409"
-    echo "NCM" > "${G}/configs/c.1/strings/0x409/configuration"
+    echo "${USB_FUNCTION^^}" > "${G}/configs/c.1/strings/0x409/configuration"
     echo 250 > "${G}/configs/c.1/MaxPower"
-    ln -s "${G}/functions/ncm.usb0" "${G}/configs/c.1/"
+
+    if [ "${USB_FUNCTION}" = rndis ]; then
+        # Microsoft OS descriptors so Windows binds its built-in RNDIS driver
+        # without an .inf file. Miscellaneous device class with IAD.
+        echo 0xEF > "${G}/bDeviceClass"
+        echo 0x02 > "${G}/bDeviceSubClass"
+        echo 0x01 > "${G}/bDeviceProtocol"
+        if [ -d "${G}/os_desc" ]; then
+            echo 1 > "${G}/os_desc/use"
+            echo 0xcd > "${G}/os_desc/b_vendor_code"
+            echo MSFT100 > "${G}/os_desc/qw_sign"
+            echo RNDIS > "${G}/functions/${F}/os_desc/interface.rndis/compatible_id"
+            echo 5162001 > "${G}/functions/${F}/os_desc/interface.rndis/sub_compatible_id"
+            ln -s "${G}/configs/c.1" "${G}/os_desc/"
+        fi
+    fi
+
+    ln -s "${G}/functions/${F}" "${G}/configs/c.1/"
 
     echo "${udc}" > "${G}/UDC"
-    log "NCM gadget bound to ${udc} (interface $(cat "${G}/functions/ncm.usb0/ifname" 2> /dev/null || echo usb0))"
+    log "${USB_FUNCTION^^} gadget bound to ${udc}"
+    rename_netdev
 }
 
 stop() {
     [ -d "${G}" ] || exit 0
     echo "" > "${G}/UDC" 2> /dev/null || true
-    rm -f "${G}/configs/c.1/ncm.usb0"
+    rm -f "${G}/os_desc/c.1" "${G}/configs/c.1/${F}"
     rmdir "${G}/configs/c.1/strings/0x409" "${G}/configs/c.1" \
-        "${G}/functions/ncm.usb0" "${G}/strings/0x409" "${G}" 2> /dev/null || true
+        "${G}/functions/${F}" "${G}/strings/0x409" "${G}" 2> /dev/null || true
     log "gadget removed"
 }
 

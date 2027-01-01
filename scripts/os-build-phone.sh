@@ -33,6 +33,8 @@ Usage: $(basename "$0") [options]
                           into ${STANDIN_DIR}, and use it.
   --device-kernel <dir>   Use a device kernel export (lib/modules/<kver>/ may be empty,
                           boot/config-<kver>, KERNEL_VERSION, optional initramfs-modules).
+  --usb-function <f>      USB network gadget: ncm (default; Linux, macOS, Windows 11) or
+                          rndis (older Windows hosts).
   --builder <name>        buildx builder (default: upstream's pinned one, so the cache from
                           the stock build is reused; created with the pinned BuildKit image
                           if missing).
@@ -46,12 +48,14 @@ EOF
 MODE=""
 DEVICE_KERNEL_DIR=""
 BUILDER=""
+USB_FUNCTION=ncm
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --probe) MODE=probe ;;
         --stand-in-kernel) MODE=standin ;;
         --device-kernel) MODE=device; DEVICE_KERNEL_DIR="${2:?}"; shift ;;
         --builder) BUILDER="${2:?}"; shift ;;
+        --usb-function) USB_FUNCTION="${2:?}"; shift ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown option: $1" ;;
@@ -59,6 +63,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 [[ -n "${MODE}" ]] || { usage >&2; die "choose --probe, --stand-in-kernel or --device-kernel"; }
+[[ "${USB_FUNCTION}" == ncm || "${USB_FUNCTION}" == rndis ]] || die "--usb-function must be ncm or rndis"
 
 require_strictly_under_root "${PHONE_DIR}"
 
@@ -165,6 +170,7 @@ run env \
     DEVICE_KERNEL_DIR="${DEVICE_KERNEL_DIR}" \
     OUTPUT_TAR="${OUT_TAR}" \
     TAR_SOURCE_DATE_EPOCH="${TAR_EPOCH}" \
+    USB_FUNCTION="${USB_FUNCTION}" \
     "${PIN_ENV[@]}" \
     docker buildx bake --builder "${BUILDER}" --progress plain \
         --allow "fs.read=${DEVICE_KERNEL_DIR}" \
@@ -172,9 +178,9 @@ run env \
         -f os/phone/docker-bake.hcl
 
 if [[ "${DRY_RUN}" != "true" ]]; then
-    printf 'phonenode_os=%s\nupstream=%s\ndevice_kernel=%s\ndevice_kernel_dir=%s\nsource_date_epoch=%s\n%s\nelapsed_s=%s\n' \
+    printf 'phonenode_os=%s\nupstream=%s\ndevice_kernel=%s\ndevice_kernel_dir=%s\nsource_date_epoch=%s\nusb_function=%s\n%s\nelapsed_s=%s\n' \
         "$(git -C "${REPO_ROOT}" rev-parse HEAD)" "$(git -C "${UPSTREAM_DIR}" rev-parse HEAD)" \
-        "${KVER}" "${DEVICE_KERNEL_DIR}" "${TAR_EPOCH}" "$(printf '%s\n' "${PIN_ENV[@]}")" \
+        "${KVER}" "${DEVICE_KERNEL_DIR}" "${TAR_EPOCH}" "${USB_FUNCTION}" "$(printf '%s\n' "${PIN_ENV[@]}")" \
         "$(( $(date +%s) - start_ts ))" > "${OUT_DIR}/BUILD-INFO"
     ls -lh "${OUT_TAR}"
 fi

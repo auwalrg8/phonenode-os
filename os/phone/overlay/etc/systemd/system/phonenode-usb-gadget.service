@@ -1,5 +1,5 @@
 [Unit]
-Description=PhoneNode OS USB network gadget (NCM)
+Description=PhoneNode OS USB network gadget (NCM or RNDIS)
 Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/02-phone-variant.md
 After=sys-kernel-config.mount systemd-modules-load.service
 Before=NetworkManager.service

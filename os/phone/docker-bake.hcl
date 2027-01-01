@@ -16,6 +16,9 @@ variable "DEBIAN_IMAGE_DIGEST" {}
 variable "APT_SNAPSHOT_DATE" {}
 variable "SOURCE_DATE_EPOCH" {}
 variable "TAR_SOURCE_DATE_EPOCH" {}
+variable "USB_FUNCTION" {
+  default = "ncm"
+}
 
 group "default" {
   targets = ["umbrelos-phone"]
@@ -36,6 +39,7 @@ target "umbrelos-base-phone" {
     DEBIAN_IMAGE_DIGEST        = "${DEBIAN_IMAGE_DIGEST}"
     APT_SNAPSHOT_DATE          = "${APT_SNAPSHOT_DATE}"
     SOURCE_DATE_EPOCH          = "${SOURCE_DATE_EPOCH}"
+    USB_FUNCTION               = "${USB_FUNCTION}"
   }
 }
 

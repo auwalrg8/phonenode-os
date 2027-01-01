@@ -96,7 +96,7 @@ Applied **in the base**, so upstream's overlay (copied later in the final stage)
 | File | Purpose |
 |---|---|
 | `/etc/initramfs-tools/conf.d/phonenode.conf` | `COMPRESS=gzip`, `MODULES=list` |
-| `/etc/systemd/system/phonenode-usb-gadget.service` + `/opt/phonenode/usb-gadget` | configfs USB **NCM** gadget (UDC autodetected from `/sys/class/udc`). Needs `USB_CONFIGFS_NCM` (Device-Kernel fragment) |
+| `/etc/systemd/system/phonenode-usb-gadget.service` + `/opt/phonenode/usb-gadget` | configfs USB **NCM** gadget (or RNDIS with `--usb-function rndis`, D11), UDC autodetected from `/sys/class/udc`, netdev renamed to `usb0` after bind. Needs `USB_CONFIGFS_NCM` (Device-Kernel fragment) |
 | `/etc/NetworkManager/system-connections/phonenode-usb.nmconnection` (0600) | `usb0`, `ipv4.method=shared` (`10.42.0.1/24`, NM's dnsmasq hands the laptop an address). `dnsmasq-base` is already installed upstream |
 | hostname | **`phonenode`** (Lead 2027-01-01), so it never collides with a real Umbrel on the LAN (`phonenode.local`). Set at packaging, because upstream's overlay (copied after the base) writes `/etc/hostname` = `umbrel`. UI and branding stay stock |
 
@@ -176,6 +176,7 @@ scripts/os-kvm-builder.sh boot-arm64 -- --image <â€¦>/phonenode-sd.img --kernel 
 | D8 | The phone build defaults to upstream's builder name (`umbrelos-buildkit-v0.34.1`) | In the build VM this reuses T1.3's cache, so only the phone base and stages after it rebuild. Shared stages (UI, LiteRT-LM, avahi, watchman) come from cache |
 | D9 | USB gadget: configfs NCM, Linux Foundation multifunction IDs (`1d6b:0104`), MACs derived from `/etc/machine-id`, skips cleanly without a UDC (QEMU) | Standard configfs setup; stable addresses per device; the same rootfs boots in QEMU |
 | D10 | Probe (task a) ran on the **host** with a dedicated `phonenode` buildx builder, not in the build VM | Native amd64 and tiny, so no emulation and no binfmt are involved. The VM stays untouched while T1.3 runs |
+| D11 | After binding, the gadget script renames the function's netdev to `usb0` (`ip link set … name usb0`). It reads `functions/<f>/ifname` only after the UDC bind. `--usb-function rndis` (build arg `USB_FUNCTION`, stored in `/etc/default/phonenode-usb-gadget`) adds RNDIS with Microsoft OS descriptors for older Windows hosts. NCM stays the default | Device-Kernel (T3.9): on the y2s kernel the NCM netdev only appears at bind, is named `ncm0`, and its ifname is read-only. Reading ifname before bind dereferences a NULL net_device. Renaming keeps one NetworkManager profile (`usb0`) for every kernel and function, and matches the debug initramfs. The phone's UDC is `10e00000.dwc3`; it is still auto-detected from `/sys/class/udc` |
 
 ## Steps
 
