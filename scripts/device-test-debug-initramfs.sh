@@ -41,6 +41,12 @@ T="${PHONENODE_ROOT}/build/debug-initramfs-test"
 BUILD="${REPO_DIR}/scripts/device-build-debug-initramfs.sh"
 BUSYBOX_DEB="${PHONENODE_ROOT}/src/busybox-static-1.37.0-6+b10/busybox-static_1.37.0-6+b10_arm64.deb"
 
+require_inside_root() {
+    local p root
+    p="$(realpath -m -- "$1")"; root="$(realpath -m -- "${PHONENODE_ROOT}")"
+    [[ "${p}" == "${root}/"?* ]] || die "refusing: ${p} is not strictly inside ${root}"
+}
+
 log()  { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die()  { printf '[%s] ERROR: %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; exit 1; }
 
@@ -64,6 +70,7 @@ prepare() {
     echo "${KDEB_SHA256}  ${KDIR}/${KDEB}" | sha256sum -c --quiet - || die "test kernel hash mismatch"
     "${BUILD}" fetch > /dev/null
 
+    require_inside_root "${T}"
     rm -rf "${T:?}"/*
     # Kernel, decompressed modules, stub root filesystem, stub chain initramfs, GPT disks.
     dock "${BUILDER}" prep bash -euo pipefail -c '
