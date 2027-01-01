@@ -109,6 +109,9 @@ Device-Kernel provides `phonenode-recovery.img` and its SHA-256. Flash it from L
 ```bash
 adb push phonenode-recovery.img /data/local/tmp/
 adb shell sha256sum /data/local/tmp/phonenode-recovery.img      # must match the published hash
+# refuse if the image is larger than the partition (prints OK or TOO BIG):
+adb shell 'i=$(stat -c %s /data/local/tmp/phonenode-recovery.img); p=$(blockdev --getsize64 /dev/block/by-name/recovery); echo "image $i, partition $p"; [ "$i" -le "$p" ] && echo OK || echo "TOO BIG - do not flash"'
+# only if it printed OK:
 adb shell 'dd if=/data/local/tmp/phonenode-recovery.img of=/dev/block/by-name/recovery bs=1048576 && sync'
 # read back exactly the image's length and compare:
 adb shell 'head -c $(stat -c %s /data/local/tmp/phonenode-recovery.img) /dev/block/by-name/recovery | sha256sum'
@@ -164,6 +167,7 @@ Only when a test needs LineageOS out of the way. **Not** for the first boots. TW
    ```bash
    adb push phonenode-boot.img /tmp/
    adb shell 'sha256sum /tmp/phonenode-boot.img'
+   adb shell 'i=$(stat -c %s /tmp/phonenode-boot.img); p=$(blockdev --getsize64 /dev/block/by-name/boot); echo "image $i, partition $p"; [ "$i" -le "$p" ] && echo OK || echo "TOO BIG - do not flash"'
    adb shell 'dd if=/tmp/phonenode-boot.img of=/dev/block/by-name/boot bs=1048576 && sync'
    adb shell 'head -c $(stat -c %s /tmp/phonenode-boot.img) /dev/block/by-name/boot | sha256sum'
    adb reboot
