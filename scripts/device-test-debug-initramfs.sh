@@ -17,7 +17,7 @@
 #   chain   unpacks a stub initramfs and switch_root to its /init
 #   repro   two builds of the same options are byte-identical
 #
-# Tool images: phonenode/device-kernel-builder:1 (ours) for inputs and
+# Tool images: phonenode/device-kernel-builder:2 (ours) for inputs and
 # phonenode/kvm-builder:1 (OS-Build's, used read-only) for qemu-system-aarch64.
 # Containers carry our labels and limits. Disks are attached with snapshot=on.
 #
@@ -34,7 +34,7 @@ KDEB_SHA256="e0261b7e2ab499379b8b2c384fc28d9a51f762f40d071c8ed51e05e6e83ba879"
 KVER="6.12.117+deb13-cloud-arm64"
 MODULES=(drivers/block/virtio_blk net/core/failover drivers/net/net_failover drivers/net/virtio_net)
 
-BUILDER="phonenode/device-kernel-builder:1"
+BUILDER="phonenode/device-kernel-builder:2"
 QEMU_IMAGE="phonenode/kvm-builder:1"
 KDIR="${PHONENODE_ROOT}/src/qemu-test-kernel"
 T="${PHONENODE_ROOT}/build/debug-initramfs-test"

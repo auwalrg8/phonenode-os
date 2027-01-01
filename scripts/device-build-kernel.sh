@@ -16,7 +16,7 @@
 # no binfmt/QEMU, no sudo, nothing installed on the host.
 #
 # Host footprint (everything is ours):
-#   image      phonenode/device-kernel-builder:1  (device/kernel-builder/Dockerfile)
+#   image      phonenode/device-kernel-builder:2  (device/kernel-builder/Dockerfile)
 #   containers phonenode-device-kernel-*, removed on exit (--rm),
 #              labels org.phonenode.owner=device, project=phonenode
 #   limits     --cpus 6 --memory 12g, nice 19 + ionice idle inside
@@ -45,7 +45,7 @@ CLANG_COMMIT="54220fd601050b350b2af7adc913089ebf0e7aed"    # lineage-20.0 HEAD
 GCC_REPO="https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git"
 GCC_COMMIT="5e030eafe024784a73cdf47e6936ac0dbfc763dc"      # lineage-19.1 HEAD
 
-TOOL_IMAGE="phonenode/device-kernel-builder:1"
+TOOL_IMAGE="phonenode/device-kernel-builder:2"
 OWNER_LABEL="org.phonenode.owner=device"
 DEFCONFIG="exynos9830_defconfig"
 DEVICE_CONFIG="y2s.config"
