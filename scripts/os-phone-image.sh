@@ -22,6 +22,8 @@ source "${SCRIPT_DIR}/os-common.sh"
 TOOL_IMAGE="phonenode/kvm-builder:2"
 ROOT_MIB=8192
 DATA_MIB=2048
+# S20+ recovery.img room for the initramfs next to the current kernel (Device-Kernel, T3.7).
+INITRD_MAX=23367680
 ROOTFS=""
 
 usage() {
@@ -31,6 +33,7 @@ Usage: $(basename "$0") --rootfs <umbrelos-root-arm64-phone.tar> [options]
   --rootfs <tar>     Output of scripts/os-build-phone.sh (under ${PHONENODE_ROOT}/phone/)
   --root-size <MiB>  phonenode-root size (default: ${ROOT_MIB}, same as upstream's system partition)
   --data-size <MiB>  phonenode-data size in the image (default: ${DATA_MIB}; grown on first boot)
+  --initrd-max <bytes>  Fail if the gzip initramfs is bigger (default: ${INITRD_MAX}, S20+ recovery budget)
   --dry-run          Print the commands, run nothing
 EOF
 }
@@ -40,6 +43,7 @@ while [[ $# -gt 0 ]]; do
         --rootfs) ROOTFS="${2:?}"; shift ;;
         --root-size) ROOT_MIB="${2:?}"; shift ;;
         --data-size) DATA_MIB="${2:?}"; shift ;;
+        --initrd-max) INITRD_MAX="${2:?}"; shift ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown option: $1" ;;
@@ -47,7 +51,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 [[ -n "${ROOTFS}" ]] || { usage >&2; die "--rootfs is required"; }
-[[ "${ROOT_MIB}" =~ ^[0-9]+$ && "${DATA_MIB}" =~ ^[0-9]+$ ]] || die "sizes must be MiB numbers"
+[[ "${ROOT_MIB}" =~ ^[0-9]+$ && "${DATA_MIB}" =~ ^[0-9]+$ && "${INITRD_MAX}" =~ ^[0-9]+$ ]] || die "sizes must be numbers"
 
 ROOTFS="$(canonical_path "${ROOTFS}")"
 require_strictly_under_root "${ROOTFS}"
@@ -74,7 +78,7 @@ run docker run --rm \
     -v "${OUT_DIR}:${OUT_DIR}" \
     -v "${REPO_ROOT}/os/phone/make-sd-image.sh:/make-sd-image.sh:ro" \
     "${TOOL_IMAGE}" \
-    bash /make-sd-image.sh "${ROOTFS}" "${OUT_DIR}" "$(id -u)" "$(id -g)" "${SDE}" "${ROOT_MIB}" "${DATA_MIB}"
+    bash /make-sd-image.sh "${ROOTFS}" "${OUT_DIR}" "$(id -u)" "$(id -g)" "${SDE}" "${ROOT_MIB}" "${DATA_MIB}" "${INITRD_MAX}"
 
 if [[ "${DRY_RUN}" != "true" ]]; then
     (cd "${OUT_DIR}" && sha256sum -c SHA256SUMS)

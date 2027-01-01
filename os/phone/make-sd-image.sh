@@ -8,11 +8,12 @@
 #   p1 phonenode-root  ext4  ROOT_MIB   rootfs minus /data/*, phone fstab + hostname
 #   p2 phonenode-data  ext4  DATA_MIB   /data/* from the tar; grown on first boot
 #
-# Args: <rootfs.tar> <out dir> <uid> <gid> <source date epoch> <root MiB> <data MiB>
+# Args: <rootfs.tar> <out dir> <uid> <gid> <source date epoch> <root MiB> <data MiB> [initrd max bytes]
 
 set -euo pipefail
 
 TAR_IN="$1"; OUT="$2"; OUT_UID="$3"; OUT_GID="$4"; SDE="$5"; ROOT_MIB="$6"; DATA_MIB="$7"
+INITRD_MAX_BYTES="${8:-23367680}"
 
 # Fixed identifiers so the same tar gives the same image (as upstream's Rugix
 # layout does). The kernel finds root by PARTLABEL, not by these.
@@ -52,6 +53,18 @@ test -d "${DATA_DIR}/umbrel-os/home" || { log "ERROR: /data/umbrel-os/home missi
 KVER="$(cat "${ROOT_DIR}/etc/phonenode-kernel-version")"
 INITRD="${ROOT_DIR}/boot/initrd.img-${KVER}"
 test -s "${INITRD}" || { log "ERROR: ${INITRD#"${ROOT_DIR}"} missing"; exit 1; }
+
+# The S20+ recovery image has room for at most INITRD_MAX_BYTES of initramfs
+# next to the current kernel, and Device-Kernel's repack only takes gzip
+# (docs/build/03). Check both here so every build reports them.
+magic="$(head -c 2 "${INITRD}" | od -An -tx1 | tr -d ' \n')"
+[ "${magic}" = "1f8b" ] || { log "ERROR: initramfs is not gzip (magic ${magic}); COMPRESS=gzip missing?"; exit 1; }
+initrd_bytes="$(stat -c %s "${INITRD}")"
+log "initramfs ${KVER}: ${initrd_bytes} bytes gzip (limit ${INITRD_MAX_BYTES})"
+if [ "${initrd_bytes}" -gt "${INITRD_MAX_BYTES}" ]; then
+    log "ERROR: initramfs is $((initrd_bytes - INITRD_MAX_BYTES)) bytes over the recovery image budget"
+    exit 1
+fi
 
 # Phone configuration that must come after upstream's overlay.
 echo phonenode > "${ROOT_DIR}/etc/hostname"
