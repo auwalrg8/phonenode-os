@@ -21,3 +21,9 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Proprietary device firmware: never commit (see docs/decisions.md)
+/firmware-extract/
+**/bcmdhd_*
+**/nvram.txt_*
+*.blob
