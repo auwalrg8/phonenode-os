@@ -27,3 +27,9 @@ Thumbs.db
 **/bcmdhd_*
 **/nvram.txt_*
 *.blob
+
+# Private to the owner: Claude Code instructions and X graphics (owner, 2027-01-01)
+/CLAUDE.md
+/docs/coordination/PROTOCOL.md
+/docs/coordination/prompts/
+/social/x/graphics/
