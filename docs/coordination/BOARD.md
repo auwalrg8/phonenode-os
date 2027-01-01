@@ -28,6 +28,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | done | 6afaead: docs/build/03-device-stock-path.md. Lineage Recovery for root/EFS, samloader-rs to flash, stock vbmeta kept |
 | T3.9 | Bring-up debug initramfs (busybox): USB NCM + telnet/shell **before** mounting root, logs root-mount failures, optional "boot the real initramfs" chain. Also the size fallback if Debian's initramfs is over budget | Device-Kernel | done | cf73617..77f86af: 1.0 MB busybox, reproducible, 6/6 QEMU tests. Phone test image built (recovery-20270101T152530Z) |
 | T3.10 | **Test boot 0** (first phone test, after the owner unlocks): debug initramfs + our kernel in recovery, **no microSD**. Proves the kernel boots, USB NCM + telnet, SD/UFS naming. Add it as step 5a in docs/build/03-device-stock-path.md | Device-Kernel | done | 3c8f65e. Image built at 63e70fb: RNDIS + shell mode, sha256 76d7f0d0…41a4, on the server. Waits for the owner's unlock |
+| T3.11 | Owner checklist, one page from stock to Test boot 0 | Device-Kernel | done | 213a6c9: docs/build/03-owner-checklist.md |
 | T4.1 | M4 research: S20+ Wi-Fi chip, driver and firmware loading outside Android (vendor blobs, NVRAM), charging/charge-limit sysfs, USB-OTG host + power, thermal. Which work on the 4.19 kernel under Debian | Device-Kernel | done | 6fab9de: docs/build/04-device-m4-notes.md |
 
 | T4.2 | y2s device overlay in `device/samsung-y2s/overlay/` (copied into the SD image at packaging): charge limit (batt_full_capacity=80), locally administered Wi-Fi MAC from machine-id → /sys/wifi/mac_addr before NetworkManager, thermal logging + userspace cap | Device-Kernel | done | 1597843..f57e3c8: charge limit, Wi-Fi MAC, thermal; 26/26 tests |
@@ -35,6 +36,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
 ## Questions for the owner
+- **Start here when back:** docs/build/03-owner-checklist.md (S20+ steps 0 → 5a; step 2 unlock wipes the phone)
 - Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
 - microSD card ≥ 64 GB for the S20+
 - Note 10 Lite: exact model number and what it runs
