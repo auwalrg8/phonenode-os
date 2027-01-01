@@ -4,6 +4,10 @@ Newest first. Each entry: what was decided, why, and who decided (owner or Lead,
 
 | Date | Decision | Why | By |
 |---|---|---|---|
+| 2027-01-01 | Device-specific files (systemd units, udev rules, configs) live in `device/<model>/overlay/` and are copied into the SD image at packaging. The umbrelOS `-phone` rootfs stays device-neutral | One rootfs for every phone; the device layer stays with Device-Kernel | Lead |
+| 2027-01-01 | Proprietary Wi-Fi firmware (BCM4375) is **never committed or distributed**. An extraction script pulls it from the owner's own stock firmware, the same model as LineageOS's extract-files | Vendor licence forbids redistribution | Lead |
+| 2027-01-01 | Never write to EFS. The Wi-Fi MAC is a locally administered address derived from machine-id | EFS is irreplaceable, and the kernel variant we build reads the MAC from sysfs | Lead |
+| 2027-01-01 | 24/7 power: charge limit at 80%. Recommended hardware is a USB-C PD hub that powers the phone while it is USB host for the SSD | A plain OTG adapter drains the battery. A full battery on 24/7 charge ages fast | Lead |
 | 2027-01-01 | First phone test is **Test boot 0**: our kernel + the busybox debug initramfs in recovery, with no microSD. Debian/umbrelOS come in the next test | Smallest possible first step. Proves kernel boot, USB networking and device naming, and gives a shell for diagnosing the real boot. No Debian involved | Lead |
 | 2027-01-01 | The debug initramfs' passwordless root telnet is allowed **only** in bring-up builds, over the USB link (no default route). Never in release images | Needed for headless bring-up. Unacceptable in anything users flash | Lead |
 | 2027-01-01 | S20+ path from stock: unlock (owner's call) → Lineage Recovery y2s for a root shell and EFS backup → test boot from recovery. Flash with samloader-rs (Odin second, Heimdall last). Keep stock vbmeta. Stay on the LineageOS kernel tree | Least invasive: Android boot/system/vbmeta untouched. Magisk needs a second wipe and patches vbmeta. This is the flow LineageOS itself documents for y2s | Lead (from Device-Kernel T3.8) |
