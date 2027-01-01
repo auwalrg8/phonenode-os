@@ -101,6 +101,54 @@ Follow **[03-device-backup.md](03-device-backup.md) Part 1, §1.2 (Lineage Recov
 
 Then reboot normally (Lineage Recovery → Reboot system now). Stock Android starts and will probably put stock recovery back (decision 7).
 
+## Step 5a: Test boot 0 — our kernel, no microSD card (T3.10)
+
+The first time our own kernel runs on the phone. It carries only the small **debug initramfs** ([03-device-debug-initramfs.md](03-device-debug-initramfs.md)): no umbrelOS yet, no microSD card needed. If it works, the PC gets a USB network link to the phone with the boot logs on a web page. That proves the kernel boots and USB networking works, and shows how the storage is named, before any Debian system is involved. Do it after step 4 (EFS backup done).
+
+> **Bring-up build.** This image opens a **root shell with no password** (telnet) to whatever is at the other end of the USB cable. Only connect it to your own PC, and don't leave it running unattended. Release images never contain it.
+
+**The image** (kept on the test server until Lead and the owner agree how to hand it over):
+
+| Field | Value |
+|---|---|
+| File | `phonenode-recovery.img` (server: `~/phonenode/device/artifacts/recovery-20270101T152902Z/`) |
+| Size | 69 009 408 bytes (exactly the recovery partition) |
+| SHA-256 | `76d7f0d014cfffae74290e7b37bc9929ef5352209dbc981520cf78fc8bb941a4` |
+| Contents | T3.6 kernel `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` (Image SHA-256 `a2910858…813a`) + debug initramfs `--mode shell --usb rndis` (SHA-256 `05cb539c…b123`, built from commit `63e70fb`) + our DTB/DTBO tables, AVB footer as Lineage's |
+
+Why RNDIS and not NCM for this first image: Windows 10 has a built-in driver for RNDIS ("Remote NDIS Compatible Device"), and the image announces itself with the Microsoft OS descriptor that makes Windows pick it without any driver install. Windows' own NCM driver is newer, and we couldn't confirm that Windows 10 22H2 picks it up by itself. NCM (what the umbrelOS system uses later) gets tested once this link works. Why `shell` mode: with no microSD card there is nothing to switch to, so it stays in the debug shell right away.
+
+1. Check the hash on the PC: `Get-FileHash -Algorithm SHA256 .\phonenode-recovery.img` must print the SHA-256 above.
+2. **No microSD card** in the phone. Power off, enter Download mode (Volume Up + Volume Down, plug in USB), press Volume Up to continue.
+3. Flash it to `recovery`, **without rebooting**. Pick one tool:
+   - samloader-rs (preferred):
+     ```powershell
+     .\samloader.exe flash --partition RECOVERY .\phonenode-recovery.img --no-reboot
+     ```
+   - Odin3 (fallback): Odin wants a `.tar` with the file named `recovery.img` inside. Windows 10 has `tar.exe`:
+     ```powershell
+     Copy-Item .\phonenode-recovery.img .\recovery.img
+     tar.exe --format=ustar -cf phonenode-recovery.tar recovery.img
+     ```
+     In Odin: put `phonenode-recovery.tar` in **AP** only (BL, CP, CSC empty). Under **Options, untick "Auto Reboot"**. Press Start and wait for PASS.
+4. Boot **straight into recovery** (otherwise stock Android restores its recovery, decision 7): hold **Volume Down + Power** until the screen goes black, then immediately **Volume Up + Power**, USB cable still plugged into the PC. Let go when the screen changes (the Samsung logo or a warning screen may show first; the screen may also stay black, which is expected).
+5. Wait about 30 s. On the PC:
+   - A new network adapter should appear: Device Manager → **Network adapters** → **"Remote NDIS Compatible Device"** (or "USB RNDIS"). In PowerShell, `Get-NetAdapter` lists it.
+   - `ipconfig` should show it with an address **10.42.0.2–10.42.0.20**, handed out by the phone. Your normal internet connection stays as it is.
+   - If Device Manager instead shows an unknown device with a yellow triangle (under "Other devices"), note its exact name, right-click → Properties → Details → **Hardware Ids**, and report that. Don't install drivers from the internet.
+   - If nothing appears at all after 2 minutes, report that too. It still tells us something.
+6. Open **http://10.42.0.1/** in a browser: it lists the log files. Save them all into one folder (PowerShell; `curl.exe` is built into Windows 10):
+   ```powershell
+   mkdir phonenode-testboot0; cd phonenode-testboot0
+   foreach ($f in 'init.log','status.txt','dmesg.txt') { curl.exe -sS -o $f "http://10.42.0.1/$f" }
+   ```
+7. Optional, interactive: `telnet 10.42.0.1` (turn on "Telnet Client" under Windows Features first, or use PuTTY with connection type Telnet). It is a root shell on the phone. Useful read-only commands: `cat /proc/partitions`, `ls /sys/class/udc`, `dmesg | tail -50`. **Don't write to any `/dev/block` device.**
+8. **Way back:** force-restart with **Volume Down + Power** for about 10 s and let go **without** holding Volume Up. Stock Android boots normally and restores stock recovery (decision 7). Nothing else on the phone was changed.
+
+Send Device-Kernel: the three files from step 6, a photo of whatever the screen showed, and what Windows showed in step 5 (adapter name, or the hardware IDs).
+
+If the phone reboots into Android by itself within a minute or so, our kernel crashed (it reboots 10 s after a panic). Then flash Lineage Recovery right away and collect the kernel log from pstore as in step 5.6 below.
+
 ## Step 5: First PhoneNode test boot (later, when T3.7 delivers the image)
 
 Device-Kernel provides `phonenode-recovery.img` + its SHA-256 (T3.7), and OS-Build provides the microSD rootfs image (M2). Instructions for writing the card come with them.
@@ -153,6 +201,7 @@ Re-locking the bootloader (optional, only on 100 % stock firmware): Download mod
 | Step 2 | OEM LOCK and KG STATE lines; did the greyed-out OEM unlocking switch appear? |
 | Step 3 | `print-pit` output; did Lineage Recovery boot? |
 | Step 4 | `SHA256SUMS`, partition list/sizes, `uname -a`, `/proc/cmdline` from recovery (never the EFS images) |
+| Step 5a | `init.log`, `status.txt`, `dmesg.txt` from http://10.42.0.1/, a screen photo, and the Windows adapter name or hardware IDs |
 | Step 5 | Photo of the screen, and the pstore/last_kmsg files if it failed |
 
 ## Sources
