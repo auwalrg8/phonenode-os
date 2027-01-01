@@ -105,6 +105,7 @@ inner_fetch() {
         for url in "${BUSYBOX_URLS[@]}"; do
             run curl -fsSL --retry 3 -o "${deb}.part" "${url}" && break
         done
+        [[ "${DRY_RUN}" == "true" ]] || [[ -f "${deb}.part" ]] || die "download failed: ${BUSYBOX_DEB}"
         run mv "${deb}.part" "${deb}"
     fi
     [[ "${DRY_RUN}" == "true" ]] && return 0
@@ -240,9 +241,9 @@ inner_args() {
 
 case "${COMMAND}" in
     fetch)
+        # A plain download into our folder: runs on the host (the tool image has no curl).
         take_lock
-        in_container fetch bridge _inner-fetch
-        [[ "${DRY_RUN}" != "true" ]] || inner_fetch
+        inner_fetch
         ;;
     build)
         take_lock

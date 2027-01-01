@@ -121,13 +121,16 @@ inner_fetch() {
     fetch_pinned "${MKBOOTIMG_DIR}" "${MKBOOTIMG_REPO}" "${MKBOOTIMG_COMMIT}"
     fetch_pinned "${LIBUFDT_DIR}" "${LIBUFDT_REPO}" "${LIBUFDT_COMMIT}"
     fetch_pinned "${AVB_DIR}" "${AVB_REPO}" "${AVB_COMMIT}"
-    require_inside_root "${BASE_IMG}"
-    if [[ ! -f "${BASE_IMG}" ]]; then
-        run mkdir -p "$(dirname "${BASE_IMG}")"
-        run curl -fsSL --retry 3 -o "${BASE_IMG}.part" "${BASE_URL}"
-        run mv "${BASE_IMG}.part" "${BASE_IMG}"
-    fi
     [[ "${DRY_RUN}" == "true" ]] || { verify_base; log "base image OK: ${BASE_IMG}"; }
+}
+
+# The base image download runs on the host: the tool image has no curl.
+download_base() {
+    require_inside_root "${BASE_IMG}"
+    [[ -f "${BASE_IMG}" ]] && return 0
+    run mkdir -p "$(dirname "${BASE_IMG}")"
+    run curl -fsSL --retry 3 -o "${BASE_IMG}.part" "${BASE_URL}"
+    run mv "${BASE_IMG}.part" "${BASE_IMG}"
 }
 
 py()        { python3 -E -s "$@"; }   # not -I: mkbootimg imports modules from its own dir
@@ -386,6 +389,7 @@ EXTRA_MOUNTS=()
 case "${COMMAND}" in
     fetch)
         require_docker; take_lock
+        download_base
         in_container fetch bridge _inner-fetch
         [[ "${DRY_RUN}" == "true" ]] && inner_fetch
         ;;
