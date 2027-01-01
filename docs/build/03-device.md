@@ -198,6 +198,24 @@ scripts/device-build-kernel.sh status
 
 Outputs in `~/phonenode/device/artifacts/<UTC time>-0d6cd86ea14b/`: `Image`, `dtbs/`, `config`, `System.map`, `kconfig-check.txt`, `merge-warnings.txt`, `merge.log`, `build.log`, `manifest.txt` (pins, toolchain version, cmdline, image size), `SHA256SUMS`.
 
+### First build result (2027-01-01)
+
+Run on the test server from repo commit `bf96d02` (artifacts `~/phonenode/device/artifacts/20270101T141220Z-0d6cd86ea14b/`):
+
+| Item | Result |
+|---|---|
+| Gates | LTO_CLANG on. `phonenode.config` required **94/94**, bringup 15/15, recommended 34/37. y2s fragment 4/4 |
+| Not applied (don't exist or can't apply on 4.19) | `RD_ZSTD` (needs 5.9, so a gzip initramfs), `CGROUP_HUGETLB` (no `HUGETLBFS` in this config), `EXFAT_FS` (needs 5.7) |
+| `uname -r` | `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` |
+| Image | **43 419 664 bytes**, SHA-256 `a2910858a76a2858e7de6dd3c450f4465131e13edc17bbe321b36921ae29813a`. Leaves ~22 MiB of the 65.8 MiB recovery partition for initramfs + DTB |
+| DTBs | `exynos9830.dtb` + 8 board `.dtbo` |
+| Compile time | ~8 min at 6 CPUs (nice/ionice idle, host load ~11) |
+| Toolchain | Android clang 12.0.5 (r416183b, build 7284624) |
+
+The first attempt (same day) stopped at the required-options gate on `CGROUP_NS`. That option doesn't exist in any kernel: cgroup namespaces are always built in. It was removed from the fragment in `bf96d02`. So the gate works as intended.
+
+Not known yet: whether this LineageOS kernel boots on the owner's **stock** bootloader (rev N). See T3.8.
+
 ## Safety plan (updated)
 
 1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. Exact procedures for Lineage Recovery and TWRP: [`03-device-backup.md`](03-device-backup.md).
