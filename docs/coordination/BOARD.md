@@ -13,6 +13,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | todo | |
 | T1.5 | Draft scripts/os-build-arm64.sh and scripts/os-vm-arm64.sh (TCG fallback, no sudo, 127.0.0.1-only ports) | OS-Build | done | 9f36a3e, dry-run tested on Windows only |
 | T2.1 | Design `-phone` variant without editing the submodule | OS-Build | done | a583b7e, docs/build/02 |
+| T2.5 | Implement -phone (M2 a–f): bake + named context (proven), phone base, stand-in kernel, overlay, SD image, direct-kernel boot | OS-Build | review | c8b5c46, dry-run only. Real run after T1.3 |
 | T2.2 | **Risk:** Rugix first boot repartitions the whole boot disk. Design a non-repartitioning bootstrap for the phone before anything touches it | OS-Build + Device-Kernel | todo | blocker for M3. Rugix A/B assumes GRUB or Pi tryboot. Proposal: single slot, no Rugix on the phone at first |
 | T2.3 | -phone rootfs: install the device kernel's /lib/modules before `update-initramfs`. Use gzip initramfs (COMPRESS=gzip) if the kernel is older than 5.9 | OS-Build | todo | from T3.1 |
 | T2.4 | Decide security module for the phone: SELinux off, or AppArmor | Lead (decision) | done | owner 2027-01-01: SELinux off for first boot, AppArmor later |
