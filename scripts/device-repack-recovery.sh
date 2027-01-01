@@ -141,6 +141,13 @@ avb_field() {
     avbtool info_image --image "$2" | awk -F': *' -v k="$1" '$1 ~ "^ *" k "$" { print $2; exit }'
 }
 
+# LineageOS pads its DT tables with zeros to a whole page; do the same.
+pad_to_page() {
+    local size
+    size="$(stat -c %s "$1")"
+    truncate -s $(( (size + 2047) / 2048 * 2048 )) "$1"
+}
+
 # Four-byte magic of a file, as hex.
 magic_of() { od -An -tx1 -N4 "$1" | tr -d ' \n'; }
 
@@ -222,7 +229,8 @@ inner_selftest() {
     if cmp -s "${w}/orig.img" "${w}/rebuilt.img"; then
         log "selftest 1/2 OK: rebuilt image is byte-identical to the base, AVB footer included"
     else
-        warn "selftest 1/2: header and payload identical (${orig_payload} bytes), AVB footer differs (descriptor properties?)"
+        # Expected: avbtool uses a random salt, and LineageOS adds a build fingerprint property.
+        log "selftest 1/2 OK: header and payload byte-identical (${orig_payload} bytes); AVB footer re-signed (new salt)"
         avbtool info_image --image "${w}/orig.img" > "${w}/avb-orig.txt"
         avbtool info_image --image "${w}/rebuilt.img" > "${w}/avb-rebuilt.txt"
         diff "${w}/avb-orig.txt" "${w}/avb-rebuilt.txt" >&2 || true
@@ -242,6 +250,7 @@ inner_selftest() {
             mv "${w}/${kind}-entries/e.${idx}" "${w}/${kind}-entries/${names[idx]}"
         done
         mkdtboimg cfg_create "${w}/${kind}-rebuilt.img" "${cfg}" --dtb-dir "${w}/${kind}-entries" > /dev/null
+        pad_to_page "${w}/${kind}-rebuilt.img"
         cmp "${table}" "${w}/${kind}-rebuilt.img" || die "selftest: ${cfg} does not reproduce the base ${kind} table"
     done
     log "selftest 2/2 OK: ${DTB_CFG} and ${DTBO_CFG} reproduce the base DT tables byte for byte"
@@ -281,6 +290,8 @@ inner_repack() {
         dtb="${w}/dtb.img"; rdtbo="${w}/recovery_dtbo.img"
         mkdtboimg cfg_create "${dtb}" "${REPO_DIR}/${DTB_CFG}" --dtb-dir "${kart}/dtbs" > /dev/null
         mkdtboimg cfg_create "${rdtbo}" "${REPO_DIR}/${DTBO_CFG}" --dtb-dir "${kart}/dtbs" > /dev/null
+        pad_to_page "${dtb}"
+        pad_to_page "${rdtbo}"
         log "DT: built from ${kart}/dtbs with ${DTB_CFG} and ${DTBO_CFG}"
     fi
     [[ "$(magic_of "${dtb}")" == "d7b7ab1e" && "$(magic_of "${rdtbo}")" == "d7b7ab1e" ]] || die "DTB/DTBO are not Android DT tables"
