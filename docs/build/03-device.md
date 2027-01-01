@@ -160,7 +160,7 @@ Bottom line: on 4.19 umbreld and Docker **run**. Two Docker features (CPU pinnin
 
 ## Safety plan (updated)
 
-1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta (T3.4 writes the exact procedures for Lineage Recovery and TWRP).
+1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. Exact procedures for Lineage Recovery and TWRP: [`03-device-backup.md`](03-device-backup.md).
 2. Only ever write `recovery` (test images) and the microSD card. `boot` keeps LineageOS.
 3. Boot recovery with the key combo. If it fails, force-restart (Volume Down + Power ~10 s) and the phone boots LineageOS.
 4. Only after repeated good test boots do we discuss moving umbrelOS to `boot` and internal storage.
