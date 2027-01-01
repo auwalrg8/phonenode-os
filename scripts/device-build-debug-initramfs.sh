@@ -151,6 +151,18 @@ inner_build() {
         echo "MODULES=\"${mods}\""
     } > "${conf}"
 
+    # Stage every file with the same mtime: gen_init_cpio -t only covers
+    # directories, nodes and links in 4.19; regular files keep their own.
+    local epoch
+    epoch="$(git -C "${REPO_DIR}" log -1 --format=%ct 2> /dev/null || echo 0)"
+    mkdir -p "${w}/stage/mods"
+    cp "${busybox}" "${w}/stage/busybox"
+    cp "${REPO_DIR}/${INIT_SRC}" "${w}/stage/init"
+    cp "${conf}" "${w}/stage/phonenode-debug.conf"
+    for m in "${INSMOD[@]}"; do cp "${m}" "${w}/stage/mods/"; done
+    [[ -z "${CHAIN}" ]] || cp "${CHAIN}" "${w}/stage/chain-initrd.img"
+    find "${w}/stage" -exec touch -h -d "@${epoch}" {} +
+
     local list="${w}/cpio.list" d
     {
         for d in /bin /dev /etc /lib /newroot /proc /run /sbin /sys /tmp /usr /usr/bin /usr/sbin /var; do
@@ -158,22 +170,20 @@ inner_build() {
         done
         echo "nod /dev/console 0600 0 0 c 5 1"
         echo "nod /dev/null 0666 0 0 c 1 3"
-        echo "file /bin/busybox ${busybox} 0755 0 0"
+        echo "file /bin/busybox ${w}/stage/busybox 0755 0 0"
         echo "slink /bin/sh busybox 0777 0 0"
-        echo "file /init ${REPO_DIR}/${INIT_SRC} 0755 0 0"
-        echo "file /etc/phonenode-debug.conf ${conf} 0644 0 0"
+        echo "file /init ${w}/stage/init 0755 0 0"
+        echo "file /etc/phonenode-debug.conf ${w}/stage/phonenode-debug.conf 0644 0 0"
         if [[ ${#INSMOD[@]} -gt 0 ]]; then
             echo "dir /lib/modules 0755 0 0"
-            for m in "${INSMOD[@]}"; do echo "file /lib/modules/$(basename "${m}") ${m} 0644 0 0"; done
+            for m in "${INSMOD[@]}"; do echo "file /lib/modules/$(basename "${m}") ${w}/stage/mods/$(basename "${m}") 0644 0 0"; done
         fi
         if [[ -n "${CHAIN}" ]]; then
             echo "dir /chain 0755 0 0"
-            echo "file /chain/initrd.img ${CHAIN} 0644 0 0"
+            echo "file /chain/initrd.img ${w}/stage/chain-initrd.img 0644 0 0"
         fi
     } > "${list}"
 
-    local epoch
-    epoch="$(git -C "${REPO_DIR}" log -1 --format=%ct 2> /dev/null || echo 0)"
     "${w}/gen_init_cpio" -t "${epoch}" "${list}" > "${w}/initramfs.cpio"
     gzip -n -9 < "${w}/initramfs.cpio" > "${artifacts}/initramfs.cpio.gz"
     cpio -itv --quiet < "${w}/initramfs.cpio" > "${artifacts}/contents.txt" 2>&1 || true
