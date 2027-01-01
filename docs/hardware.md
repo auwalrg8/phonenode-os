@@ -7,9 +7,13 @@
 | Brand | Samsung |
 | Model number | **SM-G985F/DS** (Galaxy S20+, international, dual SIM) |
 | SoC | **Samsung Exynos 990** (spec sheet; confirm in the About screen or `getprop ro.board.platform`) |
-| RAM / internal storage | 8 GB / 128 GB (spec sheet), microSD slot |
-| Current ROM / recovery | LineageOS. Docs cover **both** Lineage Recovery and TWRP |
-| Bootloader | unlocked |
+| RAM / internal storage | 8 GB (7.3 GiB visible) / 128 GB, microSD slot |
+| Current ROM / recovery | **Stock Samsung firmware** (One UI, Android 13), `G985FXXSNHYB1`, CSC XSP, security patch 2025-03-01, stock recovery. Docs cover Lineage Recovery and TWRP for later |
+| Bootloader | **LOCKED** (`ro.boot.flash.locked=1`, verified boot green, vbmeta locked). OEM unlocking allowed (`sys.oem_unlock_allowed=1`). Knox warranty bit 0 (intact). Bootloader revision N (from `XXSN`). Checked 2027-01-01 |
+| Stock kernel | 4.19.87 (Samsung, built 2025-02-27). Config saved in `device/samsung-y2s/stock-G985FXXSNHYB1.config`: **65/95** required options met |
+| Root | none |
+| Partitions | dynamic (`super`). Has `boot`, `recovery`, `dtbo`, `vbmeta`, `vbmeta_samsung`, `efs`, `sec_efs`, `param`, `up_param`, `userdata` (108 GB) |
+| microSD | **none inserted** (slot available) |
 | Battery removable? | TBD |
 | USB-OTG works with powered SSD? | TBD |
 | Charge while OTG? | TBD |

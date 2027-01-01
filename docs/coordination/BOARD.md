@@ -12,7 +12,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T1.3 | Build stock generic arm64 umbrelOS on the server | OS-Build | doing | build running since 2027-01-01T13:57Z in the isolated VM. Owner chose option B: isolated x86 KVM VM on the server (containerised QEMU, 8 vCPU / 32 GB cap). Host binfmt is forbidden (it would break redroid) |
 | T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | todo | |
 | T1.5 | Draft scripts/os-build-arm64.sh and scripts/os-vm-arm64.sh (TCG fallback, no sudo, 127.0.0.1-only ports) | OS-Build | done | 9f36a3e, dry-run tested on Windows only |
-| T2.1 | Design `-phone` variant without editing the submodule | OS-Build | todo | after M1 |
+| T2.1 | Design `-phone` variant without editing the submodule | OS-Build | done | a583b7e, docs/build/02 |
 | T2.2 | **Risk:** Rugix first boot repartitions the whole boot disk. Design a non-repartitioning bootstrap for the phone before anything touches it | OS-Build + Device-Kernel | todo | blocker for M3. Rugix A/B assumes GRUB or Pi tryboot. Proposal: single slot, no Rugix on the phone at first |
 | T2.3 | -phone rootfs: install the device kernel's /lib/modules before `update-initramfs`. Use gzip initramfs (COMPRESS=gzip) if the kernel is older than 5.9 | OS-Build | todo | from T3.1 |
 | T2.4 | Decide security module for the phone: SELinux off, or AppArmor | Lead (decision) | done | owner 2027-01-01: SELinux off for first boot, AppArmor later |
@@ -20,11 +20,14 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T3.2 | Research Samsung + postmarketOS: boot.img, Heimdall, recovery test boot, lk2nd | Device-Kernel | todo | folded into T3.3 for the S20+ |
 | T3.4 | Backup and test-boot procedures for **both** Lineage Recovery and TWRP (docs/build/03) | Device-Kernel | done | 5007dd9: docs/build/03-device-backup.md | owner decision 2027-01-01 |
 | T3.5 | Second device: Galaxy Note 10 Lite (Exynos 9810). Quick feasibility notes after T3.3 | Device-Kernel | todo | model number TBD |
-| T3.6 | Build the LineageOS universal9830 kernel (y2s) with our fragment + SELINUX_BOOTPARAM + CONFIG_CMDLINE, LLVM=1 LLVM_IAS=1, in a labelled container on the server (cross-compile, no binfmt) | Device-Kernel | doing | script review by Lead before first server run |
+| T3.6 | Build the LineageOS universal9830 kernel (y2s) with our fragment + SELINUX_BOOTPARAM + CONFIG_CMDLINE, LLVM=1 LLVM_IAS=1, in a labelled container on the server (cross-compile, no binfmt) | Device-Kernel | doing | 28b0dbb reviewed, server run approved |
 | T3.7 | Repack LineageOS recovery.img with our kernel + initramfs (rootfs on microSD) | Device-Kernel | todo | after T3.6 and M2 rootfs |
 | T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | done | 1eecc9d: start on downstream LineageOS 4.19 (66/95 required options met, all gaps are Kconfig toggles). Mainline is phase 2 |
 
+| T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | todo | found 2027-01-01. Unlocking wipes the phone: the owner decides when |
+
 ## Questions for the owner
-- Is LineageOS rooted? Which LineageOS version? Is a microSD card (≥ 64 GB) available?
-- Run the read-only adb checks at the end of docs/build/03-device.md and paste the output
+- Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
+- microSD card ≥ 64 GB for the S20+
+- Note 10 Lite: exact model number and what it runs
 - Exact model number of the Note 10 Lite (Settings → About phone)
