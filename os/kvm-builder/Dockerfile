@@ -3,7 +3,8 @@
 # Runs our VMs on a shared host without installing anything on it:
 #   - the isolated x86_64 KVM build VM (qemu-system-x86),
 #   - the arm64 TCG boot test of the built image (qemu-system-aarch64 + AAVMF),
-#   - cloud-init seed creation (cloud-localds) and disk handling (qemu-img).
+#   - cloud-init seed creation (cloud-localds) and disk handling (qemu-img),
+#   - the -phone microSD image (mkfs.ext4 -d, sfdisk; scripts/os-phone-image.sh).
 #
 # Build: scripts/os-kvm-builder.sh image
 # Base pinned by index digest (docker.io/library/debian:trixie-slim as pulled
@@ -17,6 +18,8 @@ RUN apt-get update && \
         qemu-utils \
         qemu-efi-aarch64 \
         cloud-image-utils \
+        e2fsprogs \
+        fdisk \
         ca-certificates \
         curl \
         openssh-client \

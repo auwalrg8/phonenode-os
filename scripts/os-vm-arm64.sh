@@ -22,6 +22,9 @@ source "${SCRIPT_DIR}/os-common.sh"
 
 STATE_DIR="${PHONENODE_ROOT}/vm-state"
 DEFAULT_IMAGE="${PHONENODE_ROOT}/umbrel/packages/os/build/umbrelos-arm64.img"
+# Same root/SELinux arguments as the phone's CONFIG_CMDLINE (docs/build/02),
+# with QEMU virt's PL011 UART as console instead of tty0.
+DEFAULT_PHONE_APPEND="root=PARTLABEL=phonenode-root rootwait rw selinux=0 console=ttyAMA0 loglevel=4"
 
 usage() {
     cat << EOF
@@ -46,6 +49,12 @@ Boot options:
   --accel <auto|kvm|tcg>  Acceleration (default: auto)
   --cpu <model>           Override the CPU model (default: host with KVM, max with TCG)
   --daemonize             Run in the background: serial log to file, PID file in state dir
+  --kernel <path>         Direct kernel boot (M2 -phone test): no UEFI/GRUB, the kernel is
+                          outside the image, as the phone bootloader hands over.
+                          Uses its own overlay (overlay-arm64-phone.qcow2).
+  --initrd <path>         Initramfs for --kernel
+  --append <cmdline>      Kernel command line for --kernel (default:
+                          "${DEFAULT_PHONE_APPEND}")
   --dry-run               Print the commands, run nothing
   -h, --help              Show this help
 
@@ -68,6 +77,9 @@ FORWARDS=()
 ACCEL="auto"
 CPU=""
 DAEMONIZE=false
+KERNEL=""
+INITRD=""
+APPEND=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -81,6 +93,9 @@ while [[ $# -gt 0 ]]; do
         --accel) ACCEL="${2:?}"; shift ;;
         --cpu) CPU="${2:?}"; shift ;;
         --daemonize) DAEMONIZE=true ;;
+        --kernel) KERNEL="${2:?}"; shift ;;
+        --initrd) INITRD="${2:?}"; shift ;;
+        --append) APPEND="${2:?}"; shift ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown option: $1" ;;
@@ -90,7 +105,15 @@ done
 
 require_strictly_under_root "${STATE_DIR}"
 
+if [[ -n "${INITRD}" || -n "${APPEND}" ]] && [[ -z "${KERNEL}" ]]; then
+    die "--initrd and --append need --kernel"
+fi
+
 OVERLAY="${STATE_DIR}/overlay-arm64.qcow2"
+if [[ -n "${KERNEL}" ]]; then
+    # Keep the phone test's disk apart from the stock image's.
+    OVERLAY="${STATE_DIR}/overlay-arm64-phone.qcow2"
+fi
 UEFI_VARS="${STATE_DIR}/uefi-vars-arm64.fd"
 QMP_SOCKET="${STATE_DIR}/qmp.sock"
 PID_FILE="${STATE_DIR}/qemu.pid"
@@ -115,8 +138,11 @@ case "${COMMAND}" in
         ;;
     reflash)
         vm_pid > /dev/null && die "VM is running, stop it first"
-        require_strictly_under_root "${OVERLAY}"
-        run rm -f -- "$(canonical_path "${OVERLAY}")"
+        # Both the stock overlay and the --kernel (phone) one.
+        for ov in "${STATE_DIR}/overlay-arm64.qcow2" "${STATE_DIR}/overlay-arm64-phone.qcow2"; do
+            require_strictly_under_root "${ov}"
+            run rm -f -- "$(canonical_path "${ov}")"
+        done
         exit 0
         ;;
     reset)
@@ -188,8 +214,20 @@ fi
 # --- UEFI firmware ---------------------------------------------------------
 # AAVMF_CODE.fd is padded to the 64 MiB pflash size. Debian/Ubuntu's plain
 # QEMU_EFI.fd isn't, so it goes through -bios instead (no persistent vars).
+#
+# With --kernel there's no firmware at all: QEMU loads the kernel and initramfs
+# itself and jumps in, like the Samsung bootloader does with boot.img/recovery.img.
 firmware_args=()
-if [[ -f /usr/share/AAVMF/AAVMF_CODE.fd && -f /usr/share/AAVMF/AAVMF_VARS.fd ]]; then
+if [[ -n "${KERNEL}" ]]; then
+    for f in "${KERNEL}" ${INITRD:+"${INITRD}"}; do
+        [[ -f "${f}" || "${DRY_RUN}" == "true" ]] || die "not found: ${f}"
+    done
+    firmware_args=(-kernel "${KERNEL}" -append "${APPEND:-${DEFAULT_PHONE_APPEND}}")
+    if [[ -n "${INITRD}" ]]; then
+        firmware_args+=(-initrd "${INITRD}")
+    fi
+    log "direct kernel boot: ${KERNEL}${INITRD:+ + ${INITRD}}"
+elif [[ -f /usr/share/AAVMF/AAVMF_CODE.fd && -f /usr/share/AAVMF/AAVMF_VARS.fd ]]; then
     if [[ ! -f "${UEFI_VARS}" ]]; then
         run mkdir -p "${STATE_DIR}"
         run cp /usr/share/AAVMF/AAVMF_VARS.fd "${UEFI_VARS}"

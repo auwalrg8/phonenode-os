@@ -1,6 +1,6 @@
 # M2: The "-phone" build variant
 
-> Status: **T2.1 design written (not implemented or tested yet).** Owner: OS-Build session. Depends on M1 finishing (T1.3 build running on the option-B VM).
+> Status: **T2.1 design done; M2 tasks a–f implemented (commit below), task (a) proven on the server, b–f dry-run tested only.** Owner: OS-Build session. Real b–f runs wait for T1.3 (the build VM is busy).
 
 ## Goal
 Build the same umbrelOS userland as stock, **without** the generic Debian kernel, firmware, ZFS DKMS and GRUB/Rugix image. A phone kernel, DTB and initramfs from `device/` then boot it from the microSD card. M2 is done when this rootfs boots under QEMU `virt` with a kernel that isn't in the rootfs (`-kernel/-initrd`), the same way the Samsung bootloader hands over.
@@ -33,7 +33,7 @@ Upstream's final stage is `FROM umbrelos-base${BASE_VARIANT} AS umbrelos`. With 
   Bake links the two targets in one build graph: no registry, no image export/import, and one shared cache.
 - Fallback if bake misbehaves: build the phone base with `--output type=oci,dest=…,tar=false`, then run `scripts/os-build-arm64.sh --base-variant -phone --root-fs-only --build-context umbrelos-base-phone=oci-layout://…`. The script's wrapper mode already exists.
 - **Pins come from upstream, not copies.** Our Dockerfile declares the same `ARG`s (`DEBIAN_VERSION`, `DEBIAN_IMAGE_SNAPSHOT_DATE`, `DEBIAN_IMAGE_DIGEST`, `APT_SNAPSHOT_DATE`, `SOURCE_DATE_EPOCH`). The build script reads their values from `umbrelos.Dockerfile` with `sed` and passes them in, so a submodule bump can't leave the phone base on a different Debian snapshot.
-- **First check in T2.x:** prove that BuildKit v0.34.1 resolves `FROM umbrelos-base-phone` to the named context, with a trivial base. If it doesn't, fall back to a generated copy of the Dockerfile plus a patch in `os/patches/`, applied outside the submodule.
+- **Checked (task a, 2027-01-01):** BuildKit v0.34.1 resolves `FROM <stage>${BASE_VARIANT}` to the named context when the Dockerfile lacks that stage. See Steps.
 
 ### 2. What `umbrelos-base-phone` contains
 
@@ -64,7 +64,7 @@ device-kernel/
 ```
 In the phone base:
 1. `COPY --from=device-kernel lib/modules/ /lib/modules/`, then `COPY boot/config-*` to `/boot/`.
-2. `/etc/initramfs-tools/conf.d/phonenode.conf`: `COMPRESS=gzip` (kernel 4.19 < 5.9 has no zstd) and `MODULES=dep` (only what this kernel needs, smaller).
+2. `/etc/initramfs-tools/conf.d/phonenode.conf`: `COMPRESS=gzip` (kernel 4.19 < 5.9 has no zstd) and `MODULES=list` (only what `/etc/initramfs-tools/modules` names; see Decisions D1).
 3. **`update-initramfs -c -k "$(cat KERNEL_VERSION)"`.** This matters: upstream's final `update-initramfs -u -k all` only *updates* existing initramfs files. Upstream gets its first one from the kernel package's postinst. We have no kernel package, so the phone base must create it (`-c`). The final stage then regenerates it after copying the overlay, as upstream intends, so umbrelOS's `init-top` scripts and udev rules end up inside.
 4. The initramfs `/boot/initrd.img-<kver>` is a build output: Device-Kernel packs it into `recovery.img` (T3.7) with the kernel and DTB.
 
@@ -95,10 +95,10 @@ Applied **in the base**, so upstream's overlay (copied later in the final stage)
 
 | File | Purpose |
 |---|---|
-| `/etc/initramfs-tools/conf.d/phonenode.conf` | `COMPRESS=gzip`, `MODULES=dep` |
+| `/etc/initramfs-tools/conf.d/phonenode.conf` | `COMPRESS=gzip`, `MODULES=list` |
 | `/etc/systemd/system/phonenode-usb-gadget.service` + `/opt/phonenode/usb-gadget` | configfs USB **NCM** gadget (UDC autodetected from `/sys/class/udc`). Needs `USB_CONFIGFS_NCM` (Device-Kernel fragment) |
 | `/etc/NetworkManager/system-connections/phonenode-usb.nmconnection` (0600) | `usb0`, `ipv4.method=shared` (`10.42.0.1/24`, NM's dnsmasq hands the laptop an address). `dnsmasq-base` is already installed upstream |
-| `/etc/hostname`-style identity | leave upstream's `umbrel` for now. Rename only with the branding work |
+| hostname | **`phonenode`** (Lead 2027-01-01), so it never collides with a real Umbrel on the LAN (`phonenode.local`). Set at packaging, because upstream's overlay (copied after the base) writes `/etc/hostname` = `umbrel`. UI and branding stay stock |
 
 SSH is already enabled upstream (user `umbrel`, default password `umbrel`, changed at onboarding). From the laptop: `ssh umbrel@10.42.0.1`, UI at `http://10.42.0.1`.
 
@@ -140,8 +140,53 @@ No UEFI, no GRUB, and the kernel isn't inside the rootfs. `scripts/os-vm-arm64.s
 
 ## Open questions
 1. **For Device-Kernel:** is `PARTLABEL=` resolution enough in the 4.19 kernel without an initramfs? Here the initramfs does it (`initramfs-tools` uses blkid/udev), so it should be fine. Confirm that `CONFIG_CMDLINE` can carry `root=PARTLABEL=…`.
-2. **For Lead:** the image keeps upstream's hostname `umbrel` and default credentials. Is that OK for test builds, with a rename deferred to branding?
-3. Is the Umbrel Machines stack (libvirt/QEMU, over 1 GB) worth trimming for the first phone image? Proposal: no, keep the userland identical to stock until it boots.
+2. ~~Hostname and credentials~~: answered by Lead 2027-01-01. Hostname `phonenode`; credentials stay upstream behaviour (user created in onboarding). Umbrel Machines stays in the first image.
+3. ~~Trim Umbrel Machines?~~ No (Lead 2027-01-01): keep the userland identical to stock until it boots.
+
+## Implementation (tasks a–f)
+
+| Task | Files |
+|---|---|
+| a | `os/phone/probe/` (Dockerfile, `base-phone.Dockerfile`, `docker-bake.hcl`); `scripts/os-build-phone.sh --probe` |
+| b | `os/phone/umbrelos-base-phone.Dockerfile`, `os/phone/docker-bake.hcl`, `scripts/os-build-phone.sh --device-kernel <dir>` |
+| c | `os/phone/stand-in-kernel.Dockerfile`; `scripts/os-build-phone.sh --stand-in-kernel` |
+| d | `os/phone/overlay/`: `etc/initramfs-tools/conf.d/phonenode.conf`, `phonenode-usb-gadget.service` + `opt/phonenode/usb-gadget`, `phonenode-usb.nmconnection`, `phonenode-grow-data.service` + `opt/phonenode/grow-data` |
+| e | `scripts/os-phone-image.sh` + `os/phone/make-sd-image.sh` (runs in `phonenode/kvm-builder:2`, which gains `e2fsprogs`, `fdisk`) |
+| f | `scripts/os-vm-arm64.sh --kernel/--initrd/--append` (own overlay `overlay-arm64-phone.qcow2`; `reflash` clears both) |
+
+Run order, in the build VM once T1.3 is done:
+```bash
+scripts/os-build-phone.sh --stand-in-kernel            # stand-in kernel, then the -phone rootfs tar
+scripts/os-phone-image.sh --rootfs ~/phonenode/os-build/phone/<run>/umbrelos-root-arm64-phone.tar
+# fetch phonenode-sd.img, initrd.img-<kver>, device-kernel-standin/vmlinuz to the host, then (tooling container):
+scripts/os-kvm-builder.sh boot-arm64 -- --image <…>/phonenode-sd.img --kernel <…>/vmlinuz --initrd <…>/initrd.img-<kver>
+```
+
+## Decisions (made by OS-Build while the owner delegated to Lead, 2027-01-01)
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | `MODULES=list` instead of the designed `MODULES=dep` | `dep` works out the modules from the *running* system's root device. Inside a Docker build that's the build container, so the result would be wrong or the build would fail. `list` is deterministic. The device-kernel export can add an `initramfs-modules` file (the stand-in lists virtio + ext4; the y2s kernel has no modules, so nothing) |
+| D2 | Empty `/lib/modules/<kver>` is supported: `mkdir -p`, `depmod`, then `update-initramfs -c` | Device-Kernel: the y2s kernel builds no modules (Image + DTB only). `depmod` writes an empty `modules.dep`, so initramfs-tools runs normally |
+| D3 | Hostname and `/etc/fstab` are set at **packaging** (`make-sd-image.sh`), not in the base overlay | Upstream's final stage copies its overlay (`/etc/hostname` = `umbrel`, `/etc/fstab`) after our base, so base files at those paths would be overwritten |
+| D4 | ext4 built with `-O ^orphan_file,^metadata_csum_seed` | e2fsprogs 1.47 turns on `orphan_file`, which Linux only knows from 5.15. The phone kernel is 4.19 |
+| D5 | SD image built without loop devices (`mkfs.ext4 -d` + `sfdisk` on a file, container root, **no `--privileged`**) | Nothing privileged on shared hosts. Works the same on the host, in the VM or on a laptop |
+| D6 | Root partition type = arm64 root (Discoverable Partitions GUID), data = Linux filesystem. Fixed disk, partition and filesystem UUIDs | Tools can tell root from data by type; reproducible images like upstream's. The kernel still finds root by `PARTLABEL=phonenode-root` (Device-Kernel's fixed cmdline) |
+| D7 | First-boot data grow (`phonenode-grow-data`) only acts on a disk with **exactly** two partitions, labelled `phonenode-root` then `phonenode-data`, with root and data on the same disk | It can't ever touch the phone's UFS (dozens of Android partitions). Uses `sfdisk` (relocates the backup GPT first) + online `resize2fs`, once (marker `/data/.phonenode-data-grown`) |
+| D8 | The phone build defaults to upstream's builder name (`umbrelos-buildkit-v0.34.1`) | In the build VM this reuses T1.3's cache, so only the phone base and stages after it rebuild. Shared stages (UI, LiteRT-LM, avahi, watchman) come from cache |
+| D9 | USB gadget: configfs NCM, Linux Foundation multifunction IDs (`1d6b:0104`), MACs derived from `/etc/machine-id`, skips cleanly without a UDC (QEMU) | Standard configfs setup; stable addresses per device; the same rootfs boots in QEMU |
+| D10 | Probe (task a) ran on the **host** with a dedicated `phonenode` buildx builder, not in the build VM | Native amd64 and tiny, so no emulation and no binfmt are involved. The VM stays untouched while T1.3 runs |
 
 ## Steps
-_To be filled in when implementation starts._
+
+### 2027-01-01: task (a) named-context probe, on the test server host
+```bash
+# files: os/phone/probe/ copied to ~/phonenode/os-build/probe
+docker buildx create --name phonenode --driver docker-container \
+  --driver-opt image=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
+PROBE_DIR=$PWD docker buildx bake --builder phonenode -f docker-bake.hcl
+#   → "variant: phone", exit 0
+docker buildx build --builder phonenode --build-arg BASE_VARIANT=-phone --target final --output type=cacheonly .
+#   (negative control, no named context) → "failed to resolve source metadata for docker.io/library/probe-base-phone", exit 1
+```
+Result: ✅ BuildKit v0.34.1 (upstream's pin) takes a missing `FROM` stage name from the named context. The `-phone` variant needs no patch to upstream's Dockerfile.

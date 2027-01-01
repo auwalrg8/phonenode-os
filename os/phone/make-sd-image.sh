@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Runs INSIDE the tooling container (as container root, not privileged), called
+# by scripts/os-phone-image.sh. Turns the -phone rootfs tar into a GPT microSD
+# image without loop devices: each ext4 filesystem is built from a directory
+# with `mkfs.ext4 -d`, then written into the image file at its offset.
+#
+# Layout (docs/build/02-phone-variant.md, section 6):
+#   p1 phonenode-root  ext4  ROOT_MIB   rootfs minus /data/*, phone fstab + hostname
+#   p2 phonenode-data  ext4  DATA_MIB   /data/* from the tar; grown on first boot
+#
+# Args: <rootfs.tar> <out dir> <uid> <gid> <source date epoch> <root MiB> <data MiB>
+
+set -euo pipefail
+
+TAR_IN="$1"; OUT="$2"; OUT_UID="$3"; OUT_GID="$4"; SDE="$5"; ROOT_MIB="$6"; DATA_MIB="$7"
+
+# Fixed identifiers so the same tar gives the same image (as upstream's Rugix
+# layout does). The kernel finds root by PARTLABEL, not by these.
+DISK_GUID="6a1f2d3e-9b0c-4c1d-8e2f-70686f6e6f64"
+ROOT_PART_UUID="6a1f2d3e-9b0c-4c1d-8e2f-726f6f740001"
+DATA_PART_UUID="6a1f2d3e-9b0c-4c1d-8e2f-646174610002"
+ROOT_FS_UUID="8d5c3f0a-1e2b-4a6c-9d7e-726f6f746673"
+DATA_FS_UUID="8d5c3f0a-1e2b-4a6c-9d7e-646174616673"
+ROOT_HASH_SEED="3b0e6a4c-52d1-4f8e-a9c7-726f6f746873"
+DATA_HASH_SEED="3b0e6a4c-52d1-4f8e-a9c7-646174616873"
+# GPT types: arm64 root (Discoverable Partitions Spec) and Linux filesystem.
+TYPE_ROOT_ARM64="B921B045-1DF0-41C3-AF44-4C6F280D3FAE"
+TYPE_LINUX="0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+# Kernel 4.19 predates orphan_file (5.15); metadata_csum_seed is left off too,
+# as upstream does for its Mender-compatible images.
+EXT4_FEATURES="^orphan_file,^metadata_csum_seed"
+
+log() { echo "[make-sd-image] $*"; }
+
+WORK=/work
+ROOT_DIR="${WORK}/root"
+mkdir -p "${ROOT_DIR}"
+
+log "extracting $(basename "${TAR_IN}")"
+tar --numeric-owner --xattrs --xattrs-include='*' -xpf "${TAR_IN}" -C "${ROOT_DIR}"
+
+# /data goes to its own partition; the root keeps an empty mount point.
+DATA_DIR="${WORK}/data"
+if [ -d "${ROOT_DIR}/data" ]; then
+    mv "${ROOT_DIR}/data" "${DATA_DIR}"
+else
+    mkdir -p "${DATA_DIR}"
+fi
+mkdir -p "${ROOT_DIR}/data"
+test -d "${DATA_DIR}/umbrel-os/home" || { log "ERROR: /data/umbrel-os/home missing from the tar"; exit 1; }
+
+KVER="$(cat "${ROOT_DIR}/etc/phonenode-kernel-version")"
+INITRD="${ROOT_DIR}/boot/initrd.img-${KVER}"
+test -s "${INITRD}" || { log "ERROR: ${INITRD#"${ROOT_DIR}"} missing"; exit 1; }
+
+# Phone configuration that must come after upstream's overlay.
+echo phonenode > "${ROOT_DIR}/etc/hostname"
+sed -i -E 's/^(127\.0\.0\.1[[:space:]]+)umbrel$/\1phonenode/' "${ROOT_DIR}/etc/hosts"
+grep -q phonenode "${ROOT_DIR}/etc/hosts" || echo "127.0.0.1       phonenode" >> "${ROOT_DIR}/etc/hosts"
+{
+    echo "# PhoneNode OS phone variant: the data partition on the microSD card, then"
+    echo "# upstream's bind mounts unchanged (they live under /data/umbrel-os)."
+    echo "PARTLABEL=phonenode-data  /data  ext4  defaults,noatime  0  2"
+    cat "${ROOT_DIR}/etc/fstab"
+} > "${WORK}/fstab"
+install -m 0644 "${WORK}/fstab" "${ROOT_DIR}/etc/fstab"
+
+log "root uses $(du -sh --apparent-size "${ROOT_DIR}" | cut -f1), data $(du -sh --apparent-size "${DATA_DIR}" | cut -f1)"
+
+export E2FSPROGS_FAKE_TIME="${SDE}"
+truncate -s "${ROOT_MIB}M" "${WORK}/root.img"
+mkfs.ext4 -q -F -L phonenode-root -U "${ROOT_FS_UUID}" -O "${EXT4_FEATURES}" \
+    -E "hash_seed=${ROOT_HASH_SEED},root_owner=0:0" -d "${ROOT_DIR}" "${WORK}/root.img"
+truncate -s "${DATA_MIB}M" "${WORK}/data.img"
+mkfs.ext4 -q -F -L data -m 0.5 -U "${DATA_FS_UUID}" -O "${EXT4_FEATURES}" \
+    -E "hash_seed=${DATA_HASH_SEED},root_owner=0:0" -d "${DATA_DIR}" "${WORK}/data.img"
+
+IMG="${OUT}/phonenode-sd.img"
+rm -f "${IMG}"
+truncate -s "$((1 + ROOT_MIB + DATA_MIB + 1))M" "${IMG}"
+sfdisk --quiet "${IMG}" << EOF
+label: gpt
+label-id: ${DISK_GUID}
+first-lba: 2048
+start=2048, size=$((ROOT_MIB * 2048)), type=${TYPE_ROOT_ARM64}, uuid=${ROOT_PART_UUID}, name="phonenode-root"
+start=$(((1 + ROOT_MIB) * 2048)), size=$((DATA_MIB * 2048)), type=${TYPE_LINUX}, uuid=${DATA_PART_UUID}, name="phonenode-data"
+EOF
+dd if="${WORK}/root.img" of="${IMG}" bs=1M seek=1 conv=notrunc,sparse status=none
+dd if="${WORK}/data.img" of="${IMG}" bs=1M seek="$((1 + ROOT_MIB))" conv=notrunc,sparse status=none
+sfdisk --dump "${IMG}"
+
+install -m 0644 "${INITRD}" "${OUT}/initrd.img-${KVER}"
+echo "${KVER}" > "${OUT}/KERNEL_VERSION"
+touch -d "@${SDE}" "${IMG}" "${OUT}/initrd.img-${KVER}" "${OUT}/KERNEL_VERSION"
+(cd "${OUT}" && sha256sum phonenode-sd.img "initrd.img-${KVER}" KERNEL_VERSION > SHA256SUMS)
+chown "${OUT_UID}:${OUT_GID}" "${IMG}" "${OUT}/initrd.img-${KVER}" "${OUT}/KERNEL_VERSION" "${OUT}/SHA256SUMS"
+log "done: ${IMG}"

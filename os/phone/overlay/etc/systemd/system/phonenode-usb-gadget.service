@@ -1,0 +1,14 @@
+[Unit]
+Description=PhoneNode OS USB network gadget (NCM)
+Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/02-phone-variant.md
+After=sys-kernel-config.mount systemd-modules-load.service
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/phonenode/usb-gadget start
+ExecStop=/opt/phonenode/usb-gadget stop
+
+[Install]
+WantedBy=multi-user.target

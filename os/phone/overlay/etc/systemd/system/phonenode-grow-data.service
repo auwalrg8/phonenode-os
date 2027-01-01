@@ -1,0 +1,13 @@
+[Unit]
+Description=PhoneNode OS: grow the data partition to fill the microSD card (first boot)
+Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/02-phone-variant.md
+Requires=data.mount
+After=data.mount
+ConditionPathExists=!/data/.phonenode-data-grown
+
+[Service]
+Type=oneshot
+ExecStart=/opt/phonenode/grow-data
+
+[Install]
+WantedBy=multi-user.target
