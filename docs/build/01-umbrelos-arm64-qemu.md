@@ -52,6 +52,41 @@ Options that don't touch the host's binfmt (decision for Lead/owner):
 | C. LXD VM | `lxd init` + `lxc launch --vm` | **yes**: storage pool, `lxdbr0` bridge/NAT next to Docker and redroid networking | more invasive than B |
 | ~~D. Host binfmt~~ | ~~`binfmt --install arm64`~~ | host-wide | **rejected**: would likely break the redroid containers |
 
+### Option B in detail: isolated KVM build VM (`scripts/os-kvm-builder.sh`)
+
+> Status: **prepared and dry-run tested locally only. Not run on the server.** Waiting for the owner to choose between A and B, then Lead's go.
+
+**How it works**
+- **QEMU runs in a container**, image `phonenode/kvm-builder:1` built from [`os/kvm-builder/Dockerfile`](../../os/kvm-builder/Dockerfile): Debian trixie-slim with `qemu-system-x86`, `qemu-system-arm`, `qemu-utils`, `qemu-efi-aarch64` and `cloud-image-utils`. Nothing is installed on the host, and no sudo is used (docker-group rights only).
+- **Build VM:** container `phonenode-kvm-builder`, run as our own uid with `--group-add kvm --device /dev/kvm`. It runs `qemu-system-x86_64 -machine q35,accel=kvm -cpu host` under `nice -n 10 ionice -c3`. Hard caps are `--cpus <vm-cpus>` and `--memory <vm-memory + 2 GiB>` (defaults **8 vCPU / 32 GiB**, set with `--vm-cpus`/`--vm-memory`).
+- **Network:** the container uses `--network host`, and QEMU's user-mode network forwards only `127.0.0.1:2223 → VM:22`, so nothing listens beyond the host's loopback. There's no bridge, no iptables change and no published Docker port.
+- **Guest:** Ubuntu 24.04 cloud image, verified against `SHA256SUMS` from the same directory, with the verified hash saved to `kvm-builder/cloud-image.sha256`. On top sits a **200G sparse qcow2** overlay (`--disk-size`), which cloud-init's growpart expands into. cloud-init adds Docker's apt repo (key fingerprint `9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88`) and installs `docker-ce`, `docker-buildx-plugin`, `git` and `tmux` **inside the VM**. SSH uses a key generated into `kvm-builder/ssh/`: it stays on the server, never in the repo, and password login is off.
+- **binfmt inside the VM only:** `build` runs `scripts/os-build-arm64.sh --allow-binfmt-install` in the VM. Upstream `build.sh` then registers the **same pinned `tonistiigi/binfmt` emulators Umbrel's CI uses**, in the VM's own kernel. This deliberately differs from Lead's `qemu-user-static` suggestion: it matches upstream's QEMU version and needs no extra package. The host's redroid handlers are unaffected.
+- **Our repo + build inside the VM:** `build` clones `phonenode-os` in the VM, checks out `--ref` (default `main`, preferring the freshly fetched `origin/<ref>`) and starts the build in tmux session `phonenode-build`. `fetch` copies the newest `artifacts/<run>/` back to the host's `~/phonenode/os-build/artifacts/` and checks `SHA256SUMS`.
+- **T1.4 with the same image:** `boot-arm64` runs container `phonenode-arm64-vm` from the same tooling image (no `/dev/kvm`, `--cpus 4`, 5 GiB cap) and executes our `scripts/os-vm-arm64.sh --accel tcg` inside it. The workdir and scripts are mounted at the same absolute paths, so its 127.0.0.1 forwards (`2222→22`, `8080→80`) and its path checks behave exactly as on the host. This avoids installing `qemu-system-arm` on the host.
+
+**Host footprint (all ours, all removable):** image `phonenode/kvm-builder:1`; containers `phonenode-kvm-builder` and `phonenode-arm64-vm`, labelled `org.phonenode.owner=os-build`. The script removes only containers with that label and refuses any container of the same name without it. Files live in `~/phonenode/os-build/{kvm-builder,artifacts,vm-state}`. `destroy --yes` removes only `kvm-builder/` and our containers. It keeps the artifacts and the image (`docker rmi phonenode/kvm-builder:1` removes the image).
+
+**Commands (after approval):**
+```bash
+# on the server, once: our repo (provides the scripts and the Dockerfile)
+git clone https://github.com/auwalrg8/phonenode-os.git ~/phonenode/os-build/phonenode-os
+cd ~/phonenode/os-build/phonenode-os
+K=scripts/os-kvm-builder.sh
+$K image                        # build QEMU tooling image
+$K init                         # cloud image + SHA256 check, 200G sparse disk, ssh key, cloud-init seed
+$K start                        # 8 vCPU / 32 GiB build VM in the background
+$K wait                         # cloud-init done: prints docker/buildx versions, nproc, RAM, disk
+$K build                        # our repo in the VM, os-build-arm64.sh in tmux
+$K ssh -- tmux capture-pane -pt phonenode-build | tail   # progress
+$K fetch                        # artifacts → ~/phonenode/os-build/artifacts/<run>/
+$K stop
+$K boot-arm64                   # T1.4: TCG boot of the fetched image; UI via ssh -L 8080:127.0.0.1:8080
+```
+Every command takes `--dry-run`. Arguments after `--` go to `os-build-arm64.sh` (`build`) or `os-vm-arm64.sh` (`boot-arm64`).
+
+**Known limits / to verify on first run:** cloud-init pulls Docker's key from a keyserver (retry if it times out); the user-mode network caps download speed (fine for this build); the build VM's own `df`/`nproc` printed by `wait` go into the results below.
+
 ---
 
 # Build plan (T1.2)
