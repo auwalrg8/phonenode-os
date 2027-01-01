@@ -88,7 +88,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
-require_under_root "${STATE_DIR}"
+require_strictly_under_root "${STATE_DIR}"
 
 OVERLAY="${STATE_DIR}/overlay-arm64.qcow2"
 UEFI_VARS="${STATE_DIR}/uefi-vars-arm64.fd"
@@ -115,13 +115,15 @@ case "${COMMAND}" in
         ;;
     reflash)
         vm_pid > /dev/null && die "VM is running, stop it first"
-        run rm -f "${OVERLAY}"
+        require_strictly_under_root "${OVERLAY}"
+        run rm -f -- "$(canonical_path "${OVERLAY}")"
         exit 0
         ;;
     reset)
         vm_pid > /dev/null && die "VM is running, stop it first"
-        # STATE_DIR was checked by require_under_root above.
-        run rm -rf -- "${STATE_DIR}"
+        # Delete the resolved path, re-checked right before the delete.
+        require_strictly_under_root "${STATE_DIR}"
+        run rm -rf -- "$(canonical_path "${STATE_DIR}")"
         exit 0
         ;;
     boot) ;;

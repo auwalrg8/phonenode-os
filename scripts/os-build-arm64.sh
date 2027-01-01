@@ -96,9 +96,9 @@ ARTIFACT_DIR="${PHONENODE_ROOT}/artifacts"
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
 LOG_FILE="${LOG_DIR}/build-arm64-${RUN_ID}.log"
 
-require_under_root "${SRC_DIR}"
-require_under_root "${LOG_DIR}"
-require_under_root "${ARTIFACT_DIR}"
+require_strictly_under_root "${SRC_DIR}"
+require_strictly_under_root "${LOG_DIR}"
+require_strictly_under_root "${ARTIFACT_DIR}"
 
 # ---------------------------------------------------------------------------
 # Logging: everything from here on also goes to the run log.
