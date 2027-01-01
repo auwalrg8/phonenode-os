@@ -53,7 +53,8 @@ export PHONENODE_SYSFS="${S}"
 PHONENODE_MACHINE_ID="${W}/mid1" "${D}/wifi-mac" > /dev/null; m1="$(cat "${S}/wifi/mac_addr")"
 PHONENODE_MACHINE_ID="${W}/mid1" "${D}/wifi-mac" > /dev/null; m1b="$(cat "${S}/wifi/mac_addr")"
 PHONENODE_MACHINE_ID="${W}/mid2" "${D}/wifi-mac" > /dev/null; m2="$(cat "${S}/wifi/mac_addr")"
-check "wifi-mac format" [[ "${m1}" =~ ^[0-9a-f]{2}(:[0-9a-f]{2}){5}$ ]]
+is_mac() { [[ "$1" =~ ^[0-9a-f]{2}(:[0-9a-f]{2}){5}$ ]]; }
+check "wifi-mac format" is_mac "${m1}"
 check "wifi-mac locally administered unicast" [ $(( 16#${m1:0:2} & 3 )) -eq 2 ]
 check "wifi-mac stable for one machine-id" [ "${m1}" = "${m1b}" ]
 check "wifi-mac differs per machine-id" [ "${m1}" != "${m2}" ]
