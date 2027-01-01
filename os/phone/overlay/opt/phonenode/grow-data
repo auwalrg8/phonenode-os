@@ -17,10 +17,23 @@ disk="/dev/$(lsblk -no PKNAME "${data}")"
 root_disk="/dev/$(lsblk -no PKNAME "${root}")"
 [ "${disk}" = "${root_disk}" ] || refuse "root (${root_disk}) and data (${disk}) are on different disks"
 
-mapfile -t labels < <(lsblk -nlo PARTLABEL "${disk}" | sed '/^$/d')
+# Count partitions by TYPE, not by label, so unlabeled partitions count too.
+# -P (KEY="value" pairs) keeps empty or space-containing labels from shifting
+# columns. Unlabeled partitions show up as "<none>".
+mapfile -t labels < <(lsblk -nP -o TYPE,PARTLABEL "${disk}" \
+    | sed -n 's/^TYPE="part" PARTLABEL="\(.*\)"$/\1/p' | sed 's/^$/<none>/')
 [ "${#labels[@]}" -eq 2 ] || refuse "${disk} has ${#labels[@]} partitions, expected exactly 2"
 [ "${labels[0]}" = "phonenode-root" ] && [ "${labels[1]}" = "phonenode-data" ] \
     || refuse "${disk} partitions are '${labels[*]}', expected 'phonenode-root phonenode-data'"
+
+# Independent second count straight from sysfs (doesn't rely on lsblk), so
+# internal storage such as mmcblk0/sda with its many Android partitions is
+# refused even if the lsblk output were ever parsed wrongly.
+sys_parts=0
+for p in "/sys/block/$(basename "${disk}")"/*/partition; do
+    [ -e "${p}" ] && sys_parts=$((sys_parts + 1))
+done
+[ "${sys_parts}" -eq 2 ] || refuse "${disk} has ${sys_parts} partitions in sysfs, expected exactly 2"
 
 partnum="$(cat "/sys/class/block/$(basename "${data}")/partition")"
 log "growing ${data} (partition ${partnum} of ${disk})"
