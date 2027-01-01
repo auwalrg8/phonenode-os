@@ -22,10 +22,10 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T3.4 | Backup and test-boot procedures for **both** Lineage Recovery and TWRP (docs/build/03) | Device-Kernel | done | 5007dd9: docs/build/03-device-backup.md | owner decision 2027-01-01 |
 | T3.5 | Second device: Galaxy Note 10 Lite (Exynos 9810). Quick feasibility notes after T3.3 | Device-Kernel | done | 39f7787: docs/build/03-device-note10lite.md |
 | T3.6 | Build the LineageOS universal9830 kernel (y2s) with our fragment + SELINUX_BOOTPARAM + CONFIG_CMDLINE, LLVM=1 LLVM_IAS=1, in a labelled container on the server (cross-compile, no binfmt) | Device-Kernel | done | 691f533: 94/94 required, LTO on, Image 43.4 MB, built in ~8 min |
-| T3.7 | Repack LineageOS recovery.img with our kernel + initramfs (rootfs on microSD) | Device-Kernel | todo | after T3.6 and M2 rootfs |
+| T3.7 | Repack LineageOS recovery.img (24.0 base, 69,009,408 B = partition size) with our kernel + initramfs (rootfs on microSD) | Device-Kernel | doing | prep now; final after M2 rootfs |
 | T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | done | 1eecc9d: start on downstream LineageOS 4.19 (66/95 required options met, all gaps are Kconfig toggles). Mainline is phase 2 |
 
-| T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | doing | found 2027-01-01. Unlocking wipes the phone: the owner decides when |
+| T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | done | 6afaead: docs/build/03-device-stock-path.md. Lineage Recovery for root/EFS, samloader-rs to flash, stock vbmeta kept |
 
 ## Questions for the owner
 - Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
