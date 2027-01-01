@@ -4,6 +4,7 @@ Newest first. Each entry: what was decided, why, and who decided (owner or Lead,
 
 | Date | Decision | Why | By |
 |---|---|---|---|
+| 2027-01-01 | The owner starts the S20+ checklist only after umbrelOS runs fully in the emulator: M2 done, i.e. the `-phone` build boots with an external kernel, onboarding works and an app installs and runs | Unlocking wipes the phone and trips Knox. Prove the software first so phone time is spent only on hardware problems | Owner |
 | 2027-01-01 | M1 counts as done on the screenshot of our own build. Its "install one app" check moves to M2 and runs on the `-phone` build in QEMU | The -phone image is what ships to the phone, so the Docker proof matters there. Repeating it on the stock image costs hours of TCG time | Lead |
 | 2027-01-01 | Device-specific files (systemd units, udev rules, configs) live in `device/<model>/overlay/` and are copied into the SD image at packaging. The umbrelOS `-phone` rootfs stays device-neutral | One rootfs for every phone; the device layer stays with Device-Kernel | Lead |
 | 2027-01-01 | Proprietary Wi-Fi firmware (BCM4375) is **never committed or distributed**. An extraction script pulls it from the owner's own stock firmware, the same model as LineageOS's extract-files | Vendor licence forbids redistribution | Lead |

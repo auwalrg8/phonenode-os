@@ -36,7 +36,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
 ## Questions for the owner
-- **Start here when back:** docs/build/03-owner-checklist.md (S20+ steps 0 → 5a; step 2 unlock wipes the phone)
+- **S20+ checklist (docs/build/03-owner-checklist.md) waits until M2 is fully done in the emulator** (owner, 2027-01-01). Steps 0 → 5a; step 2 unlock wipes the phone
 - Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
 - microSD card ≥ 64 GB for the S20+
 - Note 10 Lite: exact model number and what it runs
