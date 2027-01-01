@@ -2,11 +2,11 @@
 
 ## Single post (≤280 chars)
 
-PhoneNode OS, day 1 📱⚡
+PhoneNode OS: first target is the Galaxy S20+ 📱⚡
 
-• First arm64 umbrelOS build from source is running
-• Galaxy S20+ (Exynos 990) looks doable on its 4.19 kernel: Docker needs only kernel config switches, no new drivers
-• umbrelOS will live on a microSD card, Android untouched
+• Exynos 990 on its own 4.19 kernel, rebuilt with all 94 options umbrelOS + Docker need
+• Kernel in the recovery partition, umbrelOS on a microSD card
+• Android stays untouched
 
 https://github.com/auwalrg8/phonenode-os
 
@@ -14,11 +14,11 @@ https://github.com/auwalrg8/phonenode-os
 
 1/ PhoneNode OS, day 1: getting umbrelOS to run as the main OS of an Android phone 📱⚡
 
-Today: first arm64 umbrelOS build from source, plus a reality check on the Galaxy S20+.
+First target: the Galaxy S20+.
 
 2/ Mainline Linux isn't ready for the S20+: no storage, Wi-Fi or power drivers for Exynos 990 upstream yet.
 
-But the phone's own 4.19 kernel already meets 65 of 95 options umbrelOS + Docker need. The other 30 are config switches, not driver work.
+But the phone's own 4.19 kernel only needed config switches, not driver work. Our rebuild now has all 94 options umbrelOS + Docker need.
 
 3/ Plan for the first boot:
 • our kernel in the recovery partition
