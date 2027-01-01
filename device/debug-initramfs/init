@@ -14,7 +14,12 @@
 #    over telnet keeps it here. Any failure also ends here, never in a panic.
 #
 # Busybox ash. PID 1 must never exit: the kernel would panic (panic=10 reboots).
-# Bring-up only: the root shell on the USB link has no password.
+#
+# ##########################################################################
+# ##  BRING-UP BUILDS ONLY. telnetd gives a ROOT SHELL WITH NO PASSWORD    ##
+# ##  to anything on the USB link. Never put this initramfs, or this      ##
+# ##  telnetd setup, in a release image (decisions.md, Lead 2027-01-01).  ##
+# ##########################################################################
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin
 export PATH
@@ -88,7 +93,8 @@ write_index() {
             b=${f##*/}
             echo "<li><a href=\"$b\">$b</a></li>"
         done
-        echo "</ul><p>Shell: telnet $USB_IP</p></body></html>"
+        echo "</ul><p>Shell: telnet $USB_IP</p>"
+        echo "<p><strong>BRING-UP BUILD: passwordless root telnet on the USB link. Never in a release image.</strong></p></body></html>"
     } > "$L/index.html"
 }
 
@@ -282,6 +288,7 @@ boot_chain() {
 }
 
 log "PhoneNode debug initramfs: mode=$MODE, kernel $(uname -r)"
+log "BRING-UP BUILD: passwordless root telnet on the USB link. Not for release images."
 load_modules
 if ! usb_up && [ -n "$NET_FALLBACK" ] && [ -e "/sys/class/net/$NET_FALLBACK" ]; then
     log "network: using $NET_FALLBACK instead of USB"

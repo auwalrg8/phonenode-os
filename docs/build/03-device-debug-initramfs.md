@@ -2,6 +2,8 @@
 
 > Written 2027-01-01 by Device-Kernel. For Lead, OS-Build and whoever reads the first boot logs. The owner flashes images; nothing here has run on the phone yet.
 
+> **BRING-UP BUILDS ONLY.** This initramfs runs a **root shell without password** (telnet) on the USB link. Policy (decisions.md): bring-up builds only, USB link only, **never in a release image**. The same banner is in `/init`, its boot log and its web page.
+
 The S20+ gives us no serial console, and the display may stay dark with a 4.19 kernel under Debian. This initramfs makes sure every boot of our recovery image gives us **a network link over the USB cable first**: a root shell and the boot logs, before anything else can go wrong.
 
 ## What it does
@@ -65,9 +67,16 @@ Not testable off the phone: the USB gadget itself (no UDC in QEMU), Samsung's `n
 
 Phone build: `--mode root` defaults, **1 019 912 bytes**, SHA-256 `a9e608f6…d8b7`. Repacked with the T3.6 kernel: `artifacts/recovery-20270101T152530Z/phonenode-recovery.img`, SHA-256 `96c2a5fe…1549`, 21 886 KiB free. Not handed to the owner yet.
 
-## Suggested first phone test (Lead's call)
+## Test boot 0 (adopted by Lead, board T3.10)
 
-That image is useful **before M2**: flashed without a microSD card (stock-path step 5), it waits 60 s for `phonenode-root`, doesn't find it, and stays in the debug shell. On the PC, a new network adapter should appear with an address in 10.42.0.x. Open http://10.42.0.1/ for the logs; `telnet 10.42.0.1` needs Windows' Telnet Client feature or PuTTY. That proves our kernel boots on the phone, USB networking works, and shows how the microSD card and UFS partitions are named, all before any Debian userspace is involved. If Windows 10 shows no adapter with NCM, the next image uses `--usb rndis`.
+Owner procedure: [03-device-stock-path.md](03-device-stock-path.md) **step 5a**, no microSD card. The hand-over build is **`--mode shell --usb rndis`**. RNDIS first because Windows 10's in-box RNDIS driver binds through the `RNDIS`/`5162001` OS descriptor, and we couldn't confirm that Windows 10 22H2 binds NCM on its own. Shell mode because without a card there is nothing to switch to.
+
+| Artifact (server) | SHA-256 |
+|---|---|
+| `artifacts/debug-initramfs-20270101T152901Z-shell/initramfs.cpio.gz` (1 020 091 bytes, commit `63e70fb`) | `05cb539cd31aa3816b2951a814e762ad4465ef39837e971050922c6e7080b123` |
+| `artifacts/recovery-20270101T152902Z/phonenode-recovery.img` (T3.6 kernel) | `76d7f0d014cfffae74290e7b37bc9929ef5352209dbc981520cf78fc8bb941a4` |
+
+The image stays on the server until Lead and the owner decide how to hand it over. The earlier `--mode root --usb ncm` build (`96c2a5fe…`) is superseded.
 
 ## Risks
 
