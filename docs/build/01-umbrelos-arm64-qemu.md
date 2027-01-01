@@ -261,7 +261,31 @@ The named-context route needs no patch maintenance and is the first thing to tes
 ---
 
 ## Steps (measured)
-_To be filled in during T1.3/T1.4 with the exact commands as actually run._
+
+### 2027-01-01: option B build VM up, T1.3 build started
+Run on the shared test server as our user. No sudo, no host binfmt change.
+
+```bash
+git clone https://github.com/auwalrg8/phonenode-os.git ~/phonenode/os-build/phonenode-os   # at 1e7c28c
+cd ~/phonenode/os-build/phonenode-os
+scripts/os-kvm-builder.sh start --dry-run        # checked the docker/qemu command first
+scripts/os-kvm-builder.sh image                  # 19 s; phonenode/kvm-builder:1 = sha256:f9acb01f…b066c, 868 MB
+scripts/os-kvm-builder.sh init                   # 579 MB cloud image in ~6 s
+scripts/os-kvm-builder.sh start                  # 13:55:46Z, 8 vCPU / 32 GiB, container cap 34 GiB
+scripts/os-kvm-builder.sh wait                   # SSH + cloud-init done 13:56:38Z (< 1 min)
+scripts/os-kvm-builder.sh build --ref main       # 13:57:11Z, phonenode-os 1f3b00e, tmux phonenode-build
+```
+
+| Item | Value |
+|---|---|
+| Host load before start | load avg ~31 on 16 cores, but CPU 96% idle (many short redroid threads), CPU PSI some ~12%. 71–73 GiB RAM available |
+| Host after start (+2 min) | load avg ~12.5, 59 GiB available. Thresholds: drop to 6 vCPU / 24 GiB if available < 20 GiB |
+| Cloud image | `ubuntu-24.04-server-cloudimg-amd64.img`, sha256 `ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2` (verified against Ubuntu's SHA256SUMS) |
+| Tooling base | `debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979` (now pinned in `os/kvm-builder/Dockerfile`) |
+| Build VM | Ubuntu 24.04, kernel 6.8.0-155, 8 vCPU, 31 GiB, 193 GB root (qcow2 sparse), Docker 29.10.2, buildx v0.39.1 |
+| binfmt | VM: upstream `build.sh` installed pinned `tonistiigi/binfmt@sha256:400a4873…` (`qemu-aarch64` etc.) **inside the VM**. Host: unchanged (`arm64_*`/`arm_*` redroid handlers only) |
+| Upstream | `661230d1d43a04e73f9d3a611b590e7a518d344f`, `SOURCE_DATE_EPOCH=1798108478` |
+| Build mode | stock `build.sh` (`SKIP_AMD64=true SKIP_PI=true SKIP_CACHE_EXPORT=true`), log `~/phonenode/os-build/logs/build-arm64-20270101T135711Z.log` **in the VM** |
 
 ## Results
 _Build time, image size, boot time, screenshot, problems._

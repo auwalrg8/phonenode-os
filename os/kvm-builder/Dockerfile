@@ -6,9 +6,9 @@
 #   - cloud-init seed creation (cloud-localds) and disk handling (qemu-img).
 #
 # Build: scripts/os-kvm-builder.sh image
-# TODO: pin the base by digest after the first pull and record it in
-# docs/build/01-umbrelos-arm64-qemu.md.
-FROM debian:trixie-slim
+# Base pinned by index digest (docker.io/library/debian:trixie-slim as pulled
+# on 2027-01-01 for the first server build).
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 RUN apt-get update && \
     apt-get install --yes --no-install-recommends \
