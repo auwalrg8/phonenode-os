@@ -26,5 +26,6 @@ RUN apt-get update && \
         bash && \
     rm -rf /var/lib/apt/lists/*
 
-LABEL org.phonenode.owner="os-build" \
+LABEL project="phonenode" \
+      org.phonenode.owner="os-build" \
       org.phonenode.purpose="QEMU tooling for the PhoneNode OS build VM and arm64 boot test"

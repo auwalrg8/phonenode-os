@@ -175,7 +175,7 @@ require_tool_image() {
 # workdir mounted at the same absolute path (so paths match inside and out).
 in_tool() {
     run docker run --rm \
-        --label "${OWNER_LABEL}" \
+        --label "${OWNER_LABEL}" --label project=phonenode \
         --user "$(id -u):$(id -g)" \
         -e "HOME=${HOME}" \
         -v "${PHONENODE_ROOT}:${PHONENODE_ROOT}" \
@@ -236,7 +236,7 @@ EOF
 # ---------------------------------------------------------------------------
 cmd_image() {
     require_docker
-    run docker build --label "${OWNER_LABEL}" -t "${TOOL_IMAGE}" "${REPO_DIR}/os/kvm-builder"
+    run docker build --label "${OWNER_LABEL}" --label project=phonenode -t "${TOOL_IMAGE}" "${REPO_DIR}/os/kvm-builder"
 }
 
 cmd_init() {
@@ -302,7 +302,7 @@ cmd_start() {
     # --cpus/--memory are the hard caps.
     run docker run -d \
         --name "${BUILDER_CONTAINER}" \
-        --label "${OWNER_LABEL}" \
+        --label "${OWNER_LABEL}" --label project=phonenode \
         --user "$(id -u):$(id -g)" --group-add "${kvm_gid}" \
         --device /dev/kvm \
         --cpus "${VM_CPUS}" \
@@ -447,7 +447,7 @@ cmd_boot_arm64() {
     # 127.0.0.1 hostfwd keeps the UI on the host's loopback.
     run docker run -d \
         --name "${ARM64_CONTAINER}" \
-        --label "${OWNER_LABEL}" \
+        --label "${OWNER_LABEL}" --label project=phonenode \
         --user "$(id -u):$(id -g)" \
         --cpus "${ARM64_CPUS}" \
         --memory "$((ARM64_MEMORY_MB + 1024))m" \
