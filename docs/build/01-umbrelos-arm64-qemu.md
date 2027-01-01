@@ -287,5 +287,42 @@ scripts/os-kvm-builder.sh build --ref main       # 13:57:11Z, phonenode-os 1f3b0
 | Upstream | `661230d1d43a04e73f9d3a611b590e7a518d344f`, `SOURCE_DATE_EPOCH=1798108478` |
 | Build mode | stock `build.sh` (`SKIP_AMD64=true SKIP_PI=true SKIP_CACHE_EXPORT=true`), log `~/phonenode/os-build/logs/build-arm64-20270101T135711Z.log` **in the VM** |
 
+### 2027-01-01: T1.3 build finished (after one manual step)
+
+`build.sh` ran for about 7 hours (13:57Z → about 21:00Z) and built everything, then exited 1 at the very end:
+
+```
+mv: cannot move 'build/umbrelos-arm64/system.img' to '../build/umbrelos-arm64.img': Permission denied
+```
+
+Cause: Rugix Bakery runs as root in its container, so `rugix/build/` is root-owned. `build.sh` runs that `mv` through `maybe_sudo`, which only uses sudo when `GITHUB_ACTIONS=true`; locally upstream assumes root. The intermediates cleanup failed the same way, so nothing was lost. I finished the last steps by hand **inside the build VM** (the VM is ours; no sudo on the host):
+
+```bash
+cd ~/phonenode/os-build/umbrel/packages/os
+sudo -n mv -f rugix/build/umbrelos-arm64/system.img build/umbrelos-arm64.img
+sudo -n mv -f rugix/build/umbrelos-arm64/system.rugixb build/umbrelos-arm64.update   # build.sh's later rename
+sudo -n chown ubuntu:ubuntu build/umbrelos-arm64.img build/umbrelos-arm64.update
+chmod 0644 build/umbrelos-arm64.img build/umbrelos-arm64.update
+./hash-update-bundle.sh build/umbrelos-arm64.update > build/umbrelos-arm64.update.hash
+# then linked into ~/phonenode/os-build/artifacts/20270101T135711Z/ with SHA256SUMS + BUILD-INFO
+```
+
+Fix for later runs: `os-build-arm64.sh --rugix-sudo` sets `GITHUB_ACTIONS=true` for `build.sh`. In `build.sh` that variable only switches `maybe_sudo` to sudo and skips the intermediates cleanup; nothing else in `packages/os` reads it. `os-kvm-builder.sh build` passes the flag. Without it, a non-root run now fails in preflight instead of after hours.
+
+| Output (in the VM, `artifacts/20270101T135711Z/`) | Size | sha256 |
+|---|---|---|
+| `umbrelos-arm64.img` | 9.3 GiB (9,934,209,024 bytes) | `782ccebced03800c28495f54347d886cc6515fd42d004efb5262c84b93b64a80` |
+| `umbrelos-arm64.update` (Rugix bundle) | 4.7 GiB | `ea785c5ad752580a7a5f9365b89ca1b68d5eadacf9852d54a641b1dc277f5d10` |
+| `umbrelos-arm64.update.hash` | 76 B | `f2b41ca8a9e2bff9bed2308e4e0f3cb1ec4b7f89b08d87d232a07c1f0d082b7b` |
+
+| Timeline (UTC) | |
+|---|---|
+| 13:57 | build start |
+| ~15:30 | umbrelos stage waiting on LiteRT-LM; Dawn at 773/1006 |
+| 18:01 | LiteRT-LM Bazel at 4,964/5,838 actions |
+| ~20:57 | disk image written; bundle 20:59; `mv` failure right after |
+
+Notes: the `ssh2` optional crypto binding fails to compile against the bundled Node (`v8::Context::GetIsolate` removed). It is optional and upstream falls back to JS, so this is not a blocker. VM disk 59 GiB used of 193 GiB after the build. Host memory never went under 38 GiB available.
+
 ## Results
 _Build time, image size, boot time, screenshot, problems._

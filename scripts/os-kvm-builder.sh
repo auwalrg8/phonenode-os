@@ -374,7 +374,7 @@ git fetch --quiet origin
 git checkout --quiet --detach origin/$(printf '%q' "${REF}") 2>/dev/null || git checkout --quiet --detach $(printf '%q' "${REF}")
 echo \"building phonenode-os at \$(git rev-parse HEAD)\"
 if tmux has-session -t phonenode-build 2>/dev/null; then echo 'tmux session phonenode-build already exists' >&2; exit 1; fi
-tmux new-session -d -s phonenode-build \"scripts/os-build-arm64.sh --allow-binfmt-install${build_args}; echo build exit code \\\$?; exec bash\"
+tmux new-session -d -s phonenode-build \"scripts/os-build-arm64.sh --allow-binfmt-install --rugix-sudo${build_args}; echo build exit code \\\$?; exec bash\"
 echo 'started. Watch: os-kvm-builder.sh ssh -- tmux attach -t phonenode-build'"
     vm_ssh "${remote}"
 }

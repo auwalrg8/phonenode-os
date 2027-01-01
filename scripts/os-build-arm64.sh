@@ -14,8 +14,10 @@
 #               buildx flags, so this is the only way to override a stage
 #               (e.g. litert-lm-build) without editing upstream.
 #
-# This script never calls sudo. See scripts/os-server-prereqs.md for what the
-# owner must install first.
+# This script never calls sudo itself. Only with --rugix-sudo (the isolated
+# build VM) does it let upstream build.sh use passwordless sudo for Rugix's
+# root-owned outputs. See scripts/os-server-prereqs.md for what the owner must
+# install first.
 #
 # Licence note: umbrelOS is source-available under PolyForm Noncommercial 1.0.0.
 # This script only builds it; it doesn't change or redistribute it.
@@ -50,6 +52,12 @@ Options:
   --allow-binfmt-install     Let upstream build.sh install binfmt handlers if arm64
                              emulation is missing. This changes the WHOLE HOST
                              (shared server). Only pass it after the owner approved.
+  --rugix-sudo               Let upstream build.sh use passwordless sudo for Rugix
+                             Bakery's root-owned outputs (sets GITHUB_ACTIONS=true,
+                             which build.sh reads only for that and to skip its
+                             intermediates cleanup). Without it a non-root build
+                             fails at the final mv. ONLY in the isolated build VM
+                             (os-kvm-builder.sh passes it), never on a shared host.
   -h, --help                 Show this help.
 
 Run it inside tmux or nohup: a cold arm64 build on an x86 host can take many hours.
@@ -61,6 +69,7 @@ BASE_VARIANT=""
 ROOT_FS_ONLY=false
 KEEP_INTERMEDIATES=false
 ALLOW_BINFMT=false
+RUGIX_SUDO=false
 BUILD_CONTEXTS=()
 
 while [[ $# -gt 0 ]]; do
@@ -72,6 +81,7 @@ while [[ $# -gt 0 ]]; do
         --root-fs-only) ROOT_FS_ONLY=true ;;
         --keep-intermediates) KEEP_INTERMEDIATES=true ;;
         --allow-binfmt-install) ALLOW_BINFMT=true ;;
+        --rugix-sudo) RUGIX_SUDO=true ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown option: $1" ;;
     esac
@@ -163,6 +173,16 @@ if [[ "${DOCKER_OK}" == "true" ]]; then
     fi
 fi
 
+# Rugix Bakery runs as root in its container, so its outputs are root-owned and
+# build.sh's final mv fails for a non-root user unless it may use sudo.
+if [[ "$(id -u)" != "0" && "${ROOT_FS_ONLY}" != "true" ]]; then
+    if [[ "${RUGIX_SUDO}" == "true" ]]; then
+        sudo -n true 2> /dev/null || fail_check "--rugix-sudo needs passwordless sudo for $(id -un)"
+    else
+        fail_check "running as $(id -un), not root: upstream build.sh's final Rugix mv would fail (Permission denied) after hours of building. In the isolated build VM pass --rugix-sudo; never use sudo on a shared host."
+    fi
+fi
+
 # Disk space: a cold build needs roughly 100 GB (Docker root + our workdir).
 check_free_gb() {
     local path="$1" label="$2" need="$3" avail
@@ -212,6 +232,12 @@ fi
 BUILD_ENV=(SKIP_AMD64=true SKIP_PI=true SKIP_CACHE_EXPORT=true)
 if [[ "${KEEP_INTERMEDIATES}" == "true" ]]; then
     BUILD_ENV+=(SKIP_OS_BUILD_CLEANUP=true)
+fi
+if [[ "${RUGIX_SUDO}" == "true" ]]; then
+    # build.sh: maybe_sudo() uses sudo, and the intermediates cleanup is skipped
+    # (remove rugix/.rugix, rugix/build and build/umbrelos-root-*.tar with sudo
+    # in the VM when the disk fills).
+    BUILD_ENV+=(GITHUB_ACTIONS=true)
 fi
 
 # ---------------------------------------------------------------------------
