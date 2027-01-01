@@ -218,6 +218,34 @@ The first attempt (same day) stopped at the required-options gate on `CGROUP_NS`
 
 Not known yet: whether this LineageOS kernel boots on the owner's **stock** bootloader (rev N). Expected yes: LineageOS requires the latest stock Android 13 firmware underneath, and ships no bootloader of its own. Booting Lineage Recovery (same kernel tree) is the first test. See [`03-device-stock-path.md`](03-device-stock-path.md), decisions 2–3.
 
+## T3.7 prep: recovery repack (2027-01-01)
+
+`scripts/device-repack-recovery.sh` makes the test image. Run on the test server like the kernel build (labelled container, `--network none` for repack, files under `~/phonenode/device/`):
+
+```bash
+scripts/device-repack-recovery.sh fetch       # pinned AOSP tools + pinned Lineage Recovery base
+scripts/device-repack-recovery.sh selftest    # proves the tools and our .cfg files reproduce the base
+scripts/device-repack-recovery.sh repack --kernel-artifacts ~/phonenode/device/artifacts/<kernel build> --ramdisk <initramfs.gz>
+```
+
+Decisions:
+
+- **Base: Lineage Recovery y2s, LineageOS 24.0 nightly 20261226** (`recovery.img`, SHA-256 `a27181e7…d036a`, exactly the 69 009 408-byte partition). 23.2 builds are no longer on the download server. We keep only its header layout (header v2, base `0x10000000`, kernel `+0x8000`, ramdisk `+0x01000000`, tags `+0x100`, page 2048, os_version 17.0.0, patch level 2026-12) and its AVB footer parameters. Kernel, ramdisk, DTB and recovery DTBO are all ours.
+- **DTB and recovery DTBO are Android DT tables** (magic `d7b7ab1e`), not raw DTBs. They are built with AOSP `mkdtboimg cfg_create` from our kernel build's `dtbs/` and `device/samsung-y2s/dtb.cfg` / `recovery-dtbo.cfg`. Those are LineageOS's `configs/kernel/exynos990.cfg` and `y2s.cfg` (board revision ranges in `custom0`/`custom1`), copied at device-tree commit `4d69724f` on `lineage-24.0`. LineageOS pads each table with zeros to a whole 2048-byte page; the script does the same.
+- **AVB hash footer signed with the AOSP public test key**, with the base's algorithm (SHA256_RSA4096) and rollback index (1), the same way LineageOS signs its recovery. On the owner's path the stock `vbmeta` stays, so the signature isn't what lets it boot (the unlocked bootloader is). Matching Lineage's image keeps the one variable we test to kernel + ramdisk. There is no `SEANDROIDENFORCE` trailer in Lineage's image, so we add none.
+- Pinned tools: AOSP `mkbootimg` `d2bb0af5`, `libufdt` `9b70f594`, `avb` `76117860`. They run with `python3 -E -s` (not `-I`: mkbootimg imports its own modules).
+- Gates: base image hash; kernel artifacts' `SHA256SUMS`; ramdisk must be gzip (or legacy lz4): zstd and xz are refused (4.19 can't unpack zstd, board T2.3); payload + 64 KiB must fit the partition; output exactly partition-sized; `avbtool verify_image` passes.
+
+Results on the server:
+
+| Check | Result |
+|---|---|
+| `selftest` 1: rebuild the base from its own parts | Header and payload **byte-identical** (62 676 992 bytes). Footer differs only by avbtool's random salt, its version string and Lineage's build-fingerprint property |
+| `selftest` 2: our `.cfg` files vs Lineage's DT tables | **Byte-identical** for both DTB and recovery DTBO after page padding |
+| Trial `repack`: T3.6 kernel (`a2910858…`) + our DT tables + Lineage's own ramdisk as a stand-in | OK: 63 647 744-byte payload, AVB verifies, `artifacts/recovery-20270101T151126Z/`. **Server-only smoke test, not for flashing**: Android's init in that ramdisk is unlikely to accept our `selinux=0` command line |
+
+**Initramfs budget for OS-Build (T2.3):** with the current 43 419 664-byte kernel, the ramdisk may be at most **23 367 680 bytes (~22.3 MiB)**. That is 69 009 408 minus the header page, the page-padded kernel, recovery DTBO (1 810 432) and DTB (342 016), minus 64 KiB for the AVB footer. Lineage's own ramdisk is 18.1 MB (lz4).
+
 ## Safety plan (updated)
 
 1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. On the owner's stock phone this needs the unlock + Lineage Recovery route in [`03-device-stock-path.md`](03-device-stock-path.md), then [`03-device-backup.md`](03-device-backup.md) Part 1.
