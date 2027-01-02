@@ -22,7 +22,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T3.4 | Backup and test-boot procedures for **both** Lineage Recovery and TWRP (docs/build/03) | Device-Kernel | done | 5007dd9: docs/build/03-device-backup.md | owner decision 2027-01-01 |
 | T3.5 | Second device: Galaxy Note 10 Lite (Exynos 9810). Quick feasibility notes after T3.3 | Device-Kernel | done | 39f7787: docs/build/03-device-note10lite.md |
 | T3.6 | Build the LineageOS universal9830 kernel (y2s) with our fragment + SELINUX_BOOTPARAM + CONFIG_CMDLINE, LLVM=1 LLVM_IAS=1, in a labelled container on the server (cross-compile, no binfmt) | Device-Kernel | done | 691f533: 94/94 required, LTO on, Image 43.4 MB, built in ~8 min |
-| T3.7 | Repack LineageOS recovery.img (24.0 base, 69,009,408 B = partition size) with our kernel + initramfs (rootfs on microSD) | Device-Kernel | doing | prep done (d4f1e88..dbab184). Step 1: y2s device-kernel export for OS-Build; step 2: repack with the real -phone initramfs = Test boot 1 image |
+| T3.7 | Repack LineageOS recovery.img (24.0 base, 69,009,408 B = partition size) with our kernel + initramfs (rootfs on microSD) | Device-Kernel | doing | step 1 done (11d7363): y2s export on the server. Step 2: Test boot 1 repack after T2.7 |
 | T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | done | 1eecc9d: start on downstream LineageOS 4.19 (66/95 required options met, all gaps are Kconfig toggles). Mainline is phase 2 |
 
 | T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | done | 6afaead: docs/build/03-device-stock-path.md. Lineage Recovery for root/EFS, samloader-rs to flash, stock vbmeta kept |
@@ -33,7 +33,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 
 | T4.2 | y2s device overlay in `device/samsung-y2s/overlay/` (copied into the SD image at packaging): charge limit (batt_full_capacity=80), locally administered Wi-Fi MAC from machine-id → /sys/wifi/mac_addr before NetworkManager, thermal logging + userspace cap | Device-Kernel | done | 1597843..f57e3c8: charge limit, Wi-Fi MAC, thermal; 26/26 tests |
 | T4.3 | Wi-Fi firmware extraction script: owner's own stock AP package → lpunpack vendor → /lib/firmware files. Output stays on the owner's machines, never committed (.gitignore guard) | Device-Kernel | done | 3ebcb31..12a2595: 23/23 tests, own liblp reader; first real run needs the owner's AP package |
-| T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | todo | waits for Device-Kernel's y2s export |
+| T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | doing | y2s export received 2027-01-02 |
 | T2.8 | Watch for the "Incorrect password" seen once on the discarded M2 run | OS-Build | open | not reproduced on the fixed image |
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
