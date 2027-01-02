@@ -85,7 +85,7 @@ Stock path, [Step 4](03-device-stock-path.md#step-4-back-up-efs-and-the-boot-cha
 
 Stock path, [Step 5a](03-device-stock-path.md#step-5a-test-boot-0--our-kernel-no-microsd-card-t310). This step only writes the recovery partition. Your Android, data and EFS are not touched.
 
-- [ ] Copy `phonenode-recovery.img` from the server (`~/phonenode/device/artifacts/recovery-20270101T152902Z/`) to the PC. Check its SHA-256 with `Get-FileHash`: it must be `76d7f0d014cfffae74290e7b37bc9929ef5352209dbc981520cf78fc8bb941a4`.
+- [ ] Copy `phonenode-recovery.img` from the server (`~/phonenode/device/artifacts/recovery-20270102T095703Z/`) to the PC. Check its SHA-256 with `Get-FileHash`: it must be `95912d41f46e6ede08482b1efb9a2733041bbac7029b5458b233d4d36759b94b`. (The earlier image `76d7f0d0…` has a kernel that would crash at display start: don't use it. See [03-device-display.md](03-device-display.md).)
 - [ ] Make sure there is **no microSD card** in the phone. Flash the image to RECOVERY with `--no-reboot`, then boot straight into recovery (same key sequence as step 3). The screen may stay black; that is expected.
 - [ ] After ~30 s, look for a **"Remote NDIS Compatible Device"** on the PC. Open <http://10.42.0.1/> and save `init.log`, `status.txt` and `dmesg.txt` (the commands are in the stock path).
 - [ ] **Send:** those three files, a photo of the phone screen, and the adapter name from Device Manager. If an unknown device appears instead, send its Hardware Ids. If nothing appears after 2 minutes, report that too; it still tells us something.
@@ -94,6 +94,8 @@ Stock path, [Step 5a](03-device-stock-path.md#step-5a-test-boot-0--our-kernel-no
 **Done with 5a:** Test boot 0 result sent. **Wait for Device-Kernel's go before 5b**: the Test boot 0 logs decide whether 5b is ready.
 
 ### Step 5b: Test boot 1 — PhoneNode OS from the microSD card
+
+> **Not ready: new files coming.** The files below have a kernel that would crash at display start (fbcon, [03-device-display.md](03-device-display.md)). Device-Kernel replaces them and the hashes in this step once OS-Build's rebuilt image is in. Don't download or flash them.
 
 The first real PhoneNode OS boot: our kernel in the recovery partition, the system on the microSD card. It writes only the recovery partition and the card. Your Android, its data and EFS are not touched, and the phone's internal storage is never written.
 
@@ -115,7 +117,7 @@ If a hash differs, stop and report it.
 - [ ] **Write the card.** Put the microSD card in the PC's card reader. In balenaEtcher: *Flash from file* → `phonenode-sd.img.xz` (no need to unpack it) → *Select target* → **the microSD card, check the size** → *Flash*. Etcher checks what it wrote. With Rufus: *Device* = the card, *SELECT* the `.xz` file, *START*, confirm. **Pick the card, not a USB stick or disk: everything on the chosen drive is erased.** Afterwards Windows may offer to format the card: click **Cancel**. Eject it.
 - [ ] **Card in the phone.** Power off. Open the SIM tray with the eject tool and put the card in the tray's microSD slot.
 - [ ] **Flash and boot** as in 5a: Download mode, then `.\samloader.exe flash --partition RECOVERY .\phonenode-recovery.img --no-reboot`, then straight into recovery (Volume Down + Power until the screen goes black, then at once Volume Up + Power, USB cable still in the PC).
-- [ ] **What to expect.** The screen may show the Samsung logo and then lines of text, or stay black; both are fine. The first boot takes a few minutes: PhoneNode grows its data partition to fill the card, then starts Docker and umbrelOS.
+- [ ] **What to expect.** The screen keeps the Samsung logo or goes black; both are fine (there is no text console on this kernel). The first boot takes a few minutes: PhoneNode grows its data partition to fill the card, then starts Docker and umbrelOS.
   - After 1–3 minutes, Device Manager shows **"Remote NDIS Compatible Device"** under *Network adapters*, and `ipconfig` gives it an address **10.42.0.x**.
   - Then open **<http://10.42.0.1/>** in a browser. The umbrelOS setup page can take up to ~10 minutes to appear the first time. Reload now and then.
   - If it appears, you may create an account (a throwaway name and password; this is a test and the card gets rewritten later). Don't install apps yet.

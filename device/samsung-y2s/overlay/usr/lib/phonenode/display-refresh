@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+# PhoneNode OS display refresher for the Galaxy S20+ (y2s), T3.13.
+#
+# The S20+ panel is a MIPI command-mode panel behind Samsung's DECON fbdev
+# driver (dpu30). Pixels written to /dev/fb0 reach the panel only when someone
+# calls FBIOPAN_DISPLAY; Android's HWC does that with its own ioctl, Xorg's
+# fbdev driver never does. This program:
+#   - keeps the panel framebuffer open for the whole session (closing its
+#     last fd powers the display off, decon_release()),
+#   - unblanks it once at start (after probe DECON sits in state INIT),
+#   - pans when X reports damage on the root window (XDamage), at most
+#     MAX_HZ times a second, plus one trailing pan after a burst,
+#   - checks the X DPMS state once a second: no pans while the display is
+#     off, one pan on every change back to On (a blank from X loses nothing).
+#
+# Started by the kiosk session after Xorg is up, with DISPLAY set, as the
+# kiosk user (needs the video group for the framebuffer). The session restarts
+# it when it exits. The framebuffer path comes from /etc/phonenode/display.conf
+# (FBDEV=...), default /dev/fb0.
+#
+# Test without a DECON: PHONENODE_FB_DRYRUN=1 logs each pan instead of calling
+# the ioctls (scripts/device-test-display-refresh.sh).
+#
+# Only the Python standard library plus libX11, libXdamage and libXext (all
+# pulled in by Xorg and Chromium). Details: docs/build/03-device-display.md.
+
+import ctypes
+import ctypes.util
+import fcntl
+import os
+import select
+import signal
+import struct
+import sys
+import time
+
+CONF = "/etc/phonenode/display.conf"
+MAX_HZ = 60
+TRAILING_PAN_S = 0.1     # one more pan this long after the last damage
+DPMS_POLL_S = 1.0
+
+FBIOGET_VSCREENINFO = 0x4600
+FBIOPAN_DISPLAY = 0x4606
+FBIOBLANK = 0x4611
+FB_BLANK_UNBLANK = 0
+VAR_SIZE = 160           # struct fb_var_screeninfo: 40 x __u32
+XOFFSET, YOFFSET = 16, 20
+
+XDamageReportNonEmpty = 3
+XDamageNotify = 0
+DPMSModeOn = 0
+
+DRYRUN = os.environ.get("PHONENODE_FB_DRYRUN") == "1"
+
+
+def log(msg):
+    print("display-refresh: " + msg, file=sys.stderr, flush=True)
+
+
+def fb_path():
+    path = "/dev/fb0"
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("FBDEV="):
+                    path = line.split("=", 1)[1].strip().strip('"')
+    except FileNotFoundError:
+        pass
+    return path
+
+
+class Framebuffer:
+    def __init__(self, path):
+        self.path = path
+        self.pans = 0
+        if DRYRUN:
+            self.fd = None
+            self.var = bytearray(VAR_SIZE)
+            log("dry run: not opening " + path)
+            return
+        self.fd = os.open(path, os.O_RDWR | os.O_CLOEXEC)
+        self.var = bytearray(VAR_SIZE)
+        fcntl.ioctl(self.fd, FBIOGET_VSCREENINFO, self.var, True)
+        xres, yres = struct.unpack_from("<II", self.var, 0)
+        bpp = struct.unpack_from("<I", self.var, 24)[0]
+        log("%s: %dx%d, %d bpp" % (path, xres, yres, bpp))
+
+    def unblank(self):
+        if DRYRUN:
+            log("dry run: unblank")
+            return
+        try:
+            fcntl.ioctl(self.fd, FBIOBLANK, FB_BLANK_UNBLANK)
+        except OSError as e:
+            log("FBIOBLANK UNBLANK failed: %s" % e)
+
+    def pan(self):
+        self.pans += 1
+        if DRYRUN:
+            log("dry run: pan %d" % self.pans)
+            return
+        # Always show the first buffer: X's shadow copy writes there.
+        struct.pack_into("<II", self.var, XOFFSET, 0, 0)
+        try:
+            fcntl.ioctl(self.fd, FBIOPAN_DISPLAY, self.var)
+        except OSError as e:
+            log("FBIOPAN_DISPLAY failed: %s" % e)
+
+
+class XEvent(ctypes.Union):
+    _fields_ = [("type", ctypes.c_int), ("pad", ctypes.c_long * 24)]
+
+
+def load(name):
+    path = ctypes.util.find_library(name)
+    if not path:
+        raise OSError("lib%s not found" % name)
+    return ctypes.CDLL(path)
+
+
+class X:
+    def __init__(self):
+        self.x11 = load("X11")
+        self.xdamage = load("Xdamage")
+        self.xext = load("Xext")
+        x11, xd, xe = self.x11, self.xdamage, self.xext
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        x11.XConnectionNumber.argtypes = [ctypes.c_void_p]
+        x11.XPending.argtypes = [ctypes.c_void_p]
+        x11.XNextEvent.argtypes = [ctypes.c_void_p, ctypes.POINTER(XEvent)]
+        x11.XFlush.argtypes = [ctypes.c_void_p]
+        xd.XDamageQueryExtension.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+        xd.XDamageCreate.restype = ctypes.c_ulong
+        xd.XDamageCreate.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int]
+        xd.XDamageSubtract.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+        xe.DPMSQueryExtension.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+        xe.DPMSInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(ctypes.c_ubyte)]
+
+        self.dpy = x11.XOpenDisplay(None)
+        if not self.dpy:
+            raise OSError("can't open X display %r" % os.environ.get("DISPLAY"))
+        ev, err = ctypes.c_int(), ctypes.c_int()
+        if not xd.XDamageQueryExtension(self.dpy, ctypes.byref(ev), ctypes.byref(err)):
+            raise OSError("X server has no DAMAGE extension")
+        self.damage_event = ev.value + XDamageNotify
+        root = x11.XDefaultRootWindow(self.dpy)
+        self.damage = xd.XDamageCreate(self.dpy, root, XDamageReportNonEmpty)
+        self.has_dpms = bool(xe.DPMSQueryExtension(self.dpy, ctypes.byref(ev), ctypes.byref(err)))
+        if not self.has_dpms:
+            log("X server has no DPMS extension: assuming the display is always on")
+        x11.XFlush(self.dpy)
+        self.fd = x11.XConnectionNumber(self.dpy)
+
+    def drain(self):
+        """Read all queued events; True if any was damage."""
+        damaged = False
+        event = XEvent()
+        while self.x11.XPending(self.dpy):
+            self.x11.XNextEvent(self.dpy, ctypes.byref(event))
+            if event.type == self.damage_event:
+                damaged = True
+        if damaged:
+            # Clear the damage before panning, so drawing during the pan
+            # raises a new event instead of being lost.
+            self.xdamage.XDamageSubtract(self.dpy, self.damage, 0, 0)
+            self.x11.XFlush(self.dpy)
+        return damaged
+
+    def display_on(self):
+        if not self.has_dpms:
+            return True
+        level, state = ctypes.c_ushort(), ctypes.c_ubyte()
+        self.xext.DPMSInfo(self.dpy, ctypes.byref(level), ctypes.byref(state))
+        return not state.value or level.value == DPMSModeOn
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    fb = Framebuffer(fb_path())
+    x = X()
+    fb.unblank()
+    fb.pan()
+
+    min_gap = 1.0 / MAX_HZ
+    last_pan = time.monotonic()
+    pending = False          # damage not shown yet
+    trailing_at = None       # when to do the trailing pan
+    on = True
+    next_dpms = time.monotonic() + DPMS_POLL_S
+
+    while True:
+        now = time.monotonic()
+        deadlines = [next_dpms]
+        if pending and on:
+            deadlines.append(last_pan + min_gap)
+        if trailing_at is not None and on:
+            deadlines.append(trailing_at)
+        timeout = max(0.0, min(deadlines) - now)
+        # Events may already be queued: don't sleep then. If the X server
+        # goes away, Xlib's default I/O error handler exits the process
+        # (status 1) and the session restarts us.
+        if not x.x11.XPending(x.dpy):
+            select.select([x.fd], [], [], timeout)
+        if x.drain():
+            pending = True
+
+        now = time.monotonic()
+        if now >= next_dpms:
+            was_on, on = on, x.display_on()
+            next_dpms = now + DPMS_POLL_S
+            if on and not was_on:
+                log("display on again (DPMS)")
+                pending = True
+            elif was_on and not on:
+                log("display off (DPMS)")
+                trailing_at = None
+
+        if not on:
+            continue
+        if pending and now - last_pan >= min_gap:
+            fb.pan()
+            last_pan = time.monotonic()
+            pending = False
+            trailing_at = last_pan + TRAILING_PAN_S
+        elif trailing_at is not None and now >= trailing_at and not pending:
+            fb.pan()
+            last_pan = time.monotonic()
+            trailing_at = None
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as e:
+        log(str(e))
+        sys.exit(1)

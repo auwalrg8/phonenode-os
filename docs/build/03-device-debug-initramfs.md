@@ -74,7 +74,8 @@ Owner procedure: [03-device-stock-path.md](03-device-stock-path.md) **step 5a**,
 | Artifact (server) | SHA-256 |
 |---|---|
 | `artifacts/debug-initramfs-20270101T152901Z-shell/initramfs.cpio.gz` (1 020 091 bytes, commit `63e70fb`) | `05cb539cd31aa3816b2951a814e762ad4465ef39837e971050922c6e7080b123` |
-| `artifacts/recovery-20270101T152902Z/phonenode-recovery.img` (T3.6 kernel) | `76d7f0d014cfffae74290e7b37bc9929ef5352209dbc981520cf78fc8bb941a4` |
+| `artifacts/recovery-20270102T095703Z/phonenode-recovery.img` (T3.13 kernel `-p0d90e4a7`, no fbcon) | `95912d41f46e6ede08482b1efb9a2733041bbac7029b5458b233d4d36759b94b` |
+| ~~`artifacts/recovery-20270101T152902Z/phonenode-recovery.img`~~ (T3.6 kernel, fbcon would crash at DECON probe: **don't use**) | `76d7f0d0…41a4` |
 
 The image stays on the server until Lead and the owner decide how to hand it over. The earlier `--mode root --usb ncm` build (`96c2a5fe…`) is superseded.
 

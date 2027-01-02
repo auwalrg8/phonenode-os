@@ -295,7 +295,9 @@ Export: `~/phonenode/device/artifacts/device-kernel-y2s-20270102T051753Z` (commi
 | Kernel | `artifacts/20270101T141220Z-0d6cd86ea14b` (Image `a2910858…813a`) |
 | Initramfs | OS-Build run `20270102T051904Z` (phonenode-os e39e256, upstream 661230d1). `initrd.img-4.19.325-cip126-st10-phonenode-g0d6cd86ea14b`, 10 470 580 bytes, SHA-256 `213f4e6f70d7a8383218652e92f38749f4908b6856d739c33070dcee73d4120f`. Segments: `gzip 0 10470580`, no early cpio. It contains initramfs-tools `init` and `scripts/local`, udevadm, blkid and the `modules.builtin` indexes, and finds root by `PARTLABEL=phonenode-root`. |
 | Image | `~/phonenode/device/artifacts/recovery-20270102T055359Z/phonenode-recovery.img`, 69 009 408 bytes, SHA-256 `acbf49e82db5e7bed5ec2957dc3f7398b23f9c6319750de726998ce068aca032`. 12 658 KiB free; `avbtool verify_image` OK |
-| Kernel side of the microSD | `MMC_DW_EXYNOS`, `MMC_BLOCK`, `EFI_PARTITION`, `EXT4_FS` built in. Console on `tty0` (`FRAMEBUFFER_CONSOLE`), `PSTORE_RAM` and `PSTORE_CONSOLE` for the log of a failed boot |
+| Kernel side of the microSD | `MMC_DW_EXYNOS`, `MMC_BLOCK`, `EFI_PARTITION`, `EXT4_FS` built in. No framebuffer console on y2s (it crashed on DECON, see [03-device-display.md](03-device-display.md)); `PSTORE_RAM` and `PSTORE_CONSOLE` for the log of a failed boot |
+
+> **Superseded (T3.13):** this kernel has the framebuffer console, which would crash at DECON probe. A new Test boot 1 image follows from the `-p0d90e4a7` kernel and OS-Build's rebuilt initrd ([03-device-display.md](03-device-display.md)). Don't flash the files below.
 
 **Hand-over (2027-01-02):** `~/phonenode/device/artifacts/testboot1-20270102/` holds the recovery image above and `phonenode-sd.img.xz`:
 - `phonenode-sd.img.xz`: 1 102 515 632 bytes, SHA-256 `64b2dac7abfb9af0378866b21ae001f29e10e913f73f566b81fa81dbbf358694` (`xz -T6 -3`).
