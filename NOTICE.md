@@ -13,3 +13,5 @@ This project includes and modifies umbrelOS (https://github.com/getumbrel/umbrel
 ## Other components
 
 Kernel sources, device trees and firmware used for specific devices keep their own licenses (mostly GPL-2.0). They are listed per device in `device/<device>/README.md`.
+
+Kernel patches in `device/*/kernel-patches/` modify Linux kernel source and are licensed under **GPL-2.0-only**, like the kernel they apply to, not under the PolyForm Noncommercial License. Proprietary firmware is never included in this repository or its images.
