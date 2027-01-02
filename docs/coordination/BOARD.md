@@ -35,6 +35,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T4.3 | Wi-Fi firmware extraction script: owner's own stock AP package → lpunpack vendor → /lib/firmware files. Output stays on the owner's machines, never committed (.gitignore guard) | Device-Kernel | done | 3ebcb31..12a2595: 23/23 tests, own liblp reader; first real run needs the owner's AP package |
 | T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | done | d409dc0: initramfs 10,470,580 B of 23,367,680, pure gzip. SD image (≥ 11 GiB card) handed to Device-Kernel |
 | T2.8 | Watch for the "Incorrect password" seen once on the discarded M2 run | OS-Build | open | not reproduced on the fixed image |
+| T3.12 | Backport f_ncm OS-descriptor support (interface.ncm + os_desc_table) into the y2s kernel, so NCM + WINNCM works on Windows 10 | Device-Kernel | todo | after Test boot 1. Until then S20+ uses RNDIS (decision 2027-01-02) |
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
 ## Questions for the owner
