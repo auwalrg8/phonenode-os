@@ -1,13 +1,21 @@
 [Unit]
-Description=PhoneNode OS: grow the data partition to fill the microSD card (first boot)
+Description=PhoneNode OS: grow the data partition to fill the microSD card (before /data is mounted)
 Documentation=https://github.com/auwalrg8/phonenode-os/blob/main/docs/build/02-phone-variant.md
-Requires=data.mount
-After=data.mount
-ConditionPathExists=!/data/.phonenode-data-grown
+# Runs OFFLINE, before /data is mounted (decision D7, corrected). Growing the
+# partition while /data is mounted made udev re-announce the device, and
+# systemd then stopped data.mount and every bind mount under it (/var/lib/docker,
+# /var/log), leaving Docker on the root partition.
+DefaultDependencies=no
+Requires=dev-disk-by\x2dpartlabel-phonenode\x2ddata.device dev-disk-by\x2dpartlabel-phonenode\x2droot.device
+After=dev-disk-by\x2dpartlabel-phonenode\x2ddata.device dev-disk-by\x2dpartlabel-phonenode\x2droot.device systemd-udevd.service
+Before=systemd-fsck@dev-disk-by\x2dpartlabel-phonenode\x2ddata.service data.mount local-fs.target shutdown.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
 ExecStart=/opt/phonenode/grow-data
+TimeoutStartSec=15min
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=local-fs.target

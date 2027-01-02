@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Grow the phonenode-data partition and its ext4 filesystem to the end of the
-# disk, once. Refuses to touch any disk that isn't exactly our two-partition
-# layout (phonenode-root + phonenode-data, data last), so it can never act on
-# the phone's internal UFS with its Android partitions.
+# disk. Runs before /data is mounted (phonenode-grow-data.service), so the
+# filesystem is resized offline. Idempotent: does nothing when the partition
+# already ends at the disk's end and the filesystem fills it, so no marker file
+# is needed and later boots change nothing.
+#
+# Refuses to touch any disk that isn't exactly our two-partition layout
+# (phonenode-root + phonenode-data, data last), so it can never act on the
+# phone's internal UFS with its Android partitions.
 set -euo pipefail
 
 log() { echo "phonenode-grow-data: $*"; }
@@ -35,14 +40,49 @@ for p in "/sys/block/$(basename "${disk}")"/*/partition; do
 done
 [ "${sys_parts}" -eq 2 ] || refuse "${disk} has ${sys_parts} partitions in sysfs, expected exactly 2"
 
-partnum="$(cat "/sys/class/block/$(basename "${data}")/partition")"
-log "growing ${data} (partition ${partnum} of ${disk})"
+# Never resize a mounted filesystem here: that is what broke the mounts before.
+if findmnt -rn -S "${data}" > /dev/null; then
+    refuse "${data} is mounted; this must run before data.mount"
+fi
 
-# The image was smaller than the card: move the backup GPT to the real end first.
-sfdisk --relocate gpt-bak-std "${disk}"
-echo ', +' | sfdisk --no-reread --force -N "${partnum}" "${disk}"
-partx -u -n "${partnum}" "${disk}"
-resize2fs "${data}"
+dname="$(basename "${data}")"
+partnum="$(cat "/sys/class/block/${dname}/partition")"
+disk_sectors="$(cat "/sys/block/$(basename "${disk}")/size")"
+part_start="$(cat "/sys/class/block/${dname}/start")"
+part_sectors="$(cat "/sys/class/block/${dname}/size")"
+# GPT keeps 33 sectors for the backup table at the end; allow 1 MiB of
+# alignment slack so a fully grown partition counts as grown.
+grown_end=$((disk_sectors - 34 - 2048))
 
-touch /data/.phonenode-data-grown
-log "done: $(df -h /data | awk 'NR==2 {print $2}') on /data"
+if [ $((part_start + part_sectors)) -lt "${grown_end}" ]; then
+    log "growing ${data} (partition ${partnum} of ${disk}): $((part_sectors / 2048)) MiB, disk $((disk_sectors / 2048)) MiB"
+    # The image was smaller than the card: move the backup GPT to the real end first.
+    sfdisk --no-reread --relocate gpt-bak-std "${disk}"
+    echo ', +' | sfdisk --no-reread --force -N "${partnum}" "${disk}"
+    partx -u -n "${partnum}" "${disk}"
+    udevadm settle
+    part_sectors="$(cat "/sys/class/block/${dname}/size")"
+    log "partition now $((part_sectors / 2048)) MiB"
+else
+    log "partition ${partnum} already fills ${disk}"
+fi
+
+# Filesystem: grow it offline if it is smaller than the partition (also covers
+# a boot that stopped between the two steps).
+block_count="$(dumpe2fs -h "${data}" 2> /dev/null | sed -n 's/^Block count:[[:space:]]*//p')"
+block_size="$(dumpe2fs -h "${data}" 2> /dev/null | sed -n 's/^Block size:[[:space:]]*//p')"
+[ -n "${block_count}" ] && [ -n "${block_size}" ] || refuse "can't read the ext4 superblock of ${data}"
+fs_bytes=$((block_count * block_size))
+part_bytes=$((part_sectors * 512))
+if [ $((part_bytes - fs_bytes)) -gt $((1024 * 1024)) ]; then
+    log "resizing ext4 on ${data}: $((fs_bytes / 1048576)) MiB -> $((part_bytes / 1048576)) MiB"
+    # resize2fs wants a freshly checked filesystem when offline. e2fsck -p exit
+    # codes: 0 clean, 1 fixed, >= 2 needs attention.
+    rc=0; e2fsck -f -p "${data}" || rc=$?
+    [ "${rc}" -le 1 ] || refuse "e2fsck -f -p ${data} exited ${rc}; not resizing"
+    resize2fs "${data}"
+    udevadm settle
+    log "done"
+else
+    log "ext4 on ${data} already fills the partition; nothing to do"
+fi
