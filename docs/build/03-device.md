@@ -260,6 +260,60 @@ Results on the server:
 - **End to end.** A full repack with an early cpio in front of our debug initramfs passed, and an early cpio + zstd ramdisk was refused.
 - **Expected for the real y2s export:** the y2s kernel is built with no modules (`=m` turned into `=y`, T3.6), so it should have no early segment, or only a tiny one (microcode doesn't apply on arm64). OS-Build will confirm once a y2s export exists. The early segment counts against the 23 367 680-byte budget like everything else.
 
+## T3.7: Test boot 1 image (2027-01-02)
+
+**Device-kernel export for OS-Build.** `scripts/device-build-kernel.sh export ARTIFACTS` produces the layout that `os/phone/umbrelos-base-phone.Dockerfile` takes. It refuses to run unless the build tree's `.config` and `Image` match ARTIFACTS, and it checks that `make modules` leaves the Image byte-identical. The builder image is now `:3`, which adds kmod for depmod.
+
+Export: `~/phonenode/device/artifacts/device-kernel-y2s-20270102T051753Z` (commit 11d7363). The SHA-256 of its `SHA256SUMS` file is `30deaae95909a2488c5b5e5e976b5390985dde212926efd8afe902552527932b`.
+
+| Part | Content |
+|---|---|
+| `KERNEL_VERSION` | `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` |
+| `boot/config-<kver>` | SHA-256 `223ef7c4…e13a` |
+| `lib/modules/<kver>/` | No `.ko` files: the config has no `=m`. `modules.builtin` lists 739 built-in drivers, so `modprobe ext4` and the like succeed quietly. `modules.order` is empty. depmod (kmod 30) writes the indexes. There is no `modules.builtin.modinfo`: that file only exists from Linux 5.2 on, and depmod just warns. |
+| `Image`, `vmlinuz -> Image` | `a2910858…813a`, the same kernel as Test boot 0 |
+
+**Userspace on 4.19 (checked with OS-Build).**
+- Everything Docker needs on cgroup v2 is `=y`:
+  - memory: `MEMCG`, `MEMCG_SWAP`
+  - cpu: `CGROUP_SCHED`, `FAIR_GROUP_SCHED`, `CFS_BANDWIDTH`
+  - io: `BLK_CGROUP`, `BLK_DEV_THROTTLING`
+  - pids: `CGROUP_PIDS`
+  - device control: `CGROUP_BPF`, `BPF_SYSCALL`
+  - plus every namespace, `SECCOMP_FILTER`, overlayfs, veth, bridge and NAT, and `PSI` (an Android backport; mainline has it from 4.20).
+- systemd 257 (trixie):
+  - Its README, REQUIREMENTS section, sets the hard minimum at Linux 3.15 and only *recommends* 5.4.
+  - On 4.19 it sets the "old-kernel" taint and warns, but runs.
+  - Missing on 4.19: pidfd (5.4), and `CLONE_INTO_CGROUP` and BPF links (5.7).
+- Kernel limits, not config:
+  - cgroup v2 has no cpuset controller (5.0) and no freezer (5.2). So `docker pause` and `--cpuset-*` fail, and Docker logs warnings about it.
+
+**The Test boot 1 recovery image.**
+
+| Field | Value |
+|---|---|
+| Kernel | `artifacts/20270101T141220Z-0d6cd86ea14b` (Image `a2910858…813a`) |
+| Initramfs | OS-Build run `20270102T051904Z` (phonenode-os e39e256, upstream 661230d1). `initrd.img-4.19.325-cip126-st10-phonenode-g0d6cd86ea14b`, 10 470 580 bytes, SHA-256 `213f4e6f70d7a8383218652e92f38749f4908b6856d739c33070dcee73d4120f`. Segments: `gzip 0 10470580`, no early cpio. It contains initramfs-tools `init` and `scripts/local`, udevadm, blkid and the `modules.builtin` indexes, and finds root by `PARTLABEL=phonenode-root`. |
+| Image | `~/phonenode/device/artifacts/recovery-20270102T055359Z/phonenode-recovery.img`, 69 009 408 bytes, SHA-256 `acbf49e82db5e7bed5ec2957dc3f7398b23f9c6319750de726998ce068aca032`. 12 658 KiB free; `avbtool verify_image` OK |
+| Kernel side of the microSD | `MMC_DW_EXYNOS`, `MMC_BLOCK`, `EFI_PARTITION`, `EXT4_FS` built in. Console on `tty0` (`FRAMEBUFFER_CONSOLE`), `PSTORE_RAM` and `PSTORE_CONSOLE` for the log of a failed boot |
+
+**Failure behaviour.** The compiled-in `panic=10` applies to kernel panics, and also to initramfs-tools: its `panic()` reboots after 10 s when `panic=` is set, instead of opening a shell. A failed boot therefore restarts the phone by itself, normally into stock Android. Android's boot overwrites the pstore console from our boot. To keep the log, the owner holds the Download mode keys while the phone restarts, then boots Lineage Recovery and reads `/sys/fs/pstore` ([03-owner-checklist.md](03-owner-checklist.md), step 5b). Keep `panic=10`: an unattended phone that reboots into Android is safer than one stuck at a shell nobody can type into.
+
+**NCM has no usable OS descriptors on this kernel (checked 2027-01-02).**
+- **The source.** The y2s `drivers/usb/gadget/function/f_ncm.c` at pin `0d6cd86e` has half a backport:
+  - `u_ncm.h:27-29` has the `ncm_interf_group`, `ncm_os_desc` and `ncm_ext_compat_id` fields;
+  - `ncm_alloc_inst()` (`f_ncm.c:1892-1908`) never calls `usb_os_desc_prepare_interf_dir()`, so there is no `functions/ncm.*/os_desc/interface.ncm`;
+  - nothing allocates `f->os_desc_table`, but `ncm_bind()` at `f_ncm.c:1557-1559` writes `f->os_desc_table[0].if_id` whenever `cdev->use_os_string` is set.
+- **The consequence.** Setting `os_desc/use=1` with NCM in the configuration is a NULL write at UDC bind. With `CONFIG_PANIC_ON_OOPS=y` that panics the kernel and reboots the phone. `f_rndis.c` is complete: it allocates the table at lines 734-739 and creates `interface.rndis` at line 1023.
+- **Who is affected.**
+  - OS-Build's gadget (ca1f731) sets `use=1` only when `interface.<f>` exists. On y2s it skips the descriptor and logs a warning: safe, but Windows 10 still sees an unknown device.
+  - The debug initramfs set `use=1` whenever `os_desc` existed, so `--usb ncm` would have panicked at bind. It now applies the same guard. The Test boot 0 hand-over is `--usb rndis`, built before the fix, and unaffected.
+- **Decision for Test boot 1:** RNDIS (`os-build-phone.sh --usb-function rndis`; `USB_CONFIGFS_RNDIS=y`). Backporting the upstream f_ncm OS-descriptor patch is possible later: allocate the table in bind, create the interface dir in `alloc_inst`, free both. NCM then gets WINNCM.
+
+**Found while preparing it: the USB network on Windows 10.**
+- **The problem.** The owner's Windows 10 22H2 ships `usbncm.inf`, and it binds only devices that announce `USB\MS_COMP_WINNCM`. The generic class line is commented out. OS-Build's rootfs gadget set Microsoft OS descriptors only for RNDIS, so with NCM the owner's PC would see an unknown device.
+- **The fix.** It was reported to OS-Build: announce compatible ID `WINNCM` for NCM, as the debug initramfs does. Linux and macOS ignore the descriptor. The fallback is `--usb-function rndis`.
+
 ## Safety plan (updated)
 
 1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. On the owner's stock phone this needs the unlock + Lineage Recovery route in [`03-device-stock-path.md`](03-device-stock-path.md), then [`03-device-backup.md`](03-device-backup.md) Part 1.
