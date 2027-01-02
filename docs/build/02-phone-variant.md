@@ -183,6 +183,25 @@ scripts/os-kvm-builder.sh boot-arm64 -- --image <…>/phonenode-sd.img --kernel 
 
 ## Steps
 
+### 2027-01-02: T2.7 `-phone` build with the real y2s kernel (for Test boot 1)
+
+Device-Kernel export `device-kernel-y2s-20270102T051753Z` (made by `scripts/device-build-kernel.sh export` at 11d7363; its SHA256SUMS hashes to `30deaae95909a2488c5b5e5e976b5390985dde212926efd8afe902552527932b`, and `sha256sum -c` is OK). Kernel `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b`, 0 `.ko` files (everything built in), no `initramfs-modules`. I read it in place on the host and copied it into the build VM.
+
+```bash
+# in the build VM, phonenode-os at origin/main e39e256
+scripts/os-build-phone.sh --device-kernel ~/phonenode/os-build/phone/device-kernel-y2s-20270102T051753Z   # 28 min, exit 0
+scripts/os-phone-image.sh --rootfs ~/phonenode/os-build/phone/20270102T051904Z/umbrelos-root-arm64-phone.tar
+```
+
+| Output (`~/phonenode/os-build/phone/20270102T051904Z/`, host and VM) | Size | sha256 |
+|---|---|---|
+| `initrd.img-4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` | 10,470,580 bytes | `213f4e6f70d7a8383218652e92f38749f4908b6856d739c33070dcee73d4120f` |
+| `phonenode-sd.img` | 11 GiB raw (4.4G sparse) | `b10e26f5a283b5a62509211fa2701040fffb9d5e8ade629d82312b7a34dfdebe` |
+
+**Check 6 for the real kernel: pass.** The initramfs is `10470580 bytes (limit 23367680); segments: gzip:10470580`, a single gzip stream: **the early cpio segment is gone** (with the stand-in kernel it held the `*.ko.xz` modules). That leaves 12,897,100 bytes of headroom. The paths went to Device-Kernel for the Test boot 1 repack.
+
+Kernel checks for umbrelOS on 4.19, from the export's `boot/config-*` (confirmed by Device-Kernel): cgroup v2 controllers cpu/io/memory/pids, `CGROUP_BPF`, `BPF_SYSCALL`, `CGROUP_DEVICE`, all namespaces, `OVERLAY_FS`, `VETH`, `BRIDGE(_NETFILTER)`, `IP_NF_NAT`, `IP_NF_TARGET_MASQUERADE`, xt addrtype/conntrack, `AUTOFS_FS`, `FHANDLE`, `DEVTMPFS` are all `=y`. systemd 257's README (v257, REQUIREMENTS) gives "Linux kernel ≥ 3.15" as the minimum baseline and 5.4 as the "recommended baseline" ("Taint flag 'old-kernel' will be set"). So 4.19 is supported, with the old-kernel taint. Expected 4.19 limits on the phone: no v2 cpuset (5.0) or v2 freezer (5.2), so `docker pause` and `--cpuset-*` won't work; no pidfd (5.4).
+
 ### 2027-01-01: M2 gate test in QEMU (checks 1–7): all pass
 
 Gate set by the owner via Lead: the S20+ work starts only when the `-phone` SD image, booted in QEMU with an external kernel and initramfs, passes every check below. Each run started on a **fresh disk** (`os-vm-arm64.sh reflash`).
