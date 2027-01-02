@@ -183,6 +183,21 @@ scripts/os-kvm-builder.sh boot-arm64 -- --image <…>/phonenode-sd.img --kernel 
 
 ## Steps
 
+### 2027-01-02: WINNCM OS descriptor for NCM; y2s SD image rebuilt for Test boot 1
+
+Found by Device-Kernel on the owner's Windows 10 Pro 22H2 (build 19045), read only. The inbox `C:\Windows\INF\usbncm.inf` matches only `USB\MS_COMP_WINNCM`; its generic `USB\Class_02&SubClass_0d&Prot_00` line is commented out. Our NCM gadget sent no Microsoft OS descriptor, so Windows 10 would show an unknown device and 10.42.0.1 would be unreachable. Fix ca1f731 (approved by Lead): `usb-gadget` sets the OS descriptor for both functions (`os_desc/use=1`, `b_vendor_code=0xcd`, `qw_sign=MSFT100`, `ln -s configs/c.1 os_desc/`, class EF/02/01). For ncm that's `interface.ncm/compatible_id=WINNCM` with no sub ID; for rndis it stays `RNDIS` + `5162001`. Without configfs OS descriptor support it logs a warning. Linux and macOS ignore OS descriptors. **RNDIS stays the documented fallback** (`os-build-phone.sh --usb-function rndis`).
+
+**Not testable in QEMU** (no USB device controller). First verified on the owner's Windows 10 PC at Test boot 1: the gadget should appear as a network adapter, not an unknown device.
+
+Rebuilt in the build VM (phonenode-os 4481889 with the two gadget files from ca1f731 copied in, as a note line in BUILD-INFO records), same y2s export. Run `~/phonenode/os-build/phone/20270102T055611Z/` (host and VM):
+
+| Output | sha256 |
+|---|---|
+| `phonenode-sd.img` (replaces `b10e26f5…` from run 20270102T051904Z for Test boot 1) | `277fb6537384aab307661f591aa47a9d0110102da0e8e1bbc483ba3e0e0537ef` |
+| `initrd.img-4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` (10,470,580 bytes, `gzip:10470580`) | `213f4e6f70d7a8383218652e92f38749f4908b6856d739c33070dcee73d4120f`, **identical** to the previous run |
+
+The rootfs copy of `/opt/phonenode/usb-gadget` contains the WINNCM block. Both paths and hashes went to Device-Kernel, who repacks the recovery image from this run's initrd.
+
 ### 2027-01-02: T2.7 `-phone` build with the real y2s kernel (for Test boot 1)
 
 Device-Kernel export `device-kernel-y2s-20270102T051753Z` (made by `scripts/device-build-kernel.sh export` at 11d7363; its SHA256SUMS hashes to `30deaae95909a2488c5b5e5e976b5390985dde212926efd8afe902552527932b`, and `sha256sum -c` is OK). Kernel `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b`, 0 `.ko` files (everything built in), no `initramfs-modules`. I read it in place on the host and copied it into the build VM.
