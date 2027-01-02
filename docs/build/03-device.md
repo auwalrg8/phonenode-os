@@ -297,6 +297,13 @@ Export: `~/phonenode/device/artifacts/device-kernel-y2s-20270102T051753Z` (commi
 | Image | `~/phonenode/device/artifacts/recovery-20270102T055359Z/phonenode-recovery.img`, 69 009 408 bytes, SHA-256 `acbf49e82db5e7bed5ec2957dc3f7398b23f9c6319750de726998ce068aca032`. 12 658 KiB free; `avbtool verify_image` OK |
 | Kernel side of the microSD | `MMC_DW_EXYNOS`, `MMC_BLOCK`, `EFI_PARTITION`, `EXT4_FS` built in. Console on `tty0` (`FRAMEBUFFER_CONSOLE`), `PSTORE_RAM` and `PSTORE_CONSOLE` for the log of a failed boot |
 
+**Hand-over (2027-01-02):** `~/phonenode/device/artifacts/testboot1-20270102/` holds the recovery image above and `phonenode-sd.img.xz`:
+- `phonenode-sd.img.xz`: 1 102 515 632 bytes, SHA-256 `64b2dac7abfb9af0378866b21ae001f29e10e913f73f566b81fa81dbbf358694` (`xz -T6 -3`).
+- It unpacks to OS-Build's `phonenode-sd.img`: run `20270102T063800Z`, phonenode-os 041cb7b, USB function rndis, SHA-256 `6a4ce04372a6bf70c4985768a27ce959938a6c02baccd7d24e582885025acfdc`, 11 GiB, p1 `phonenode-root` 8 GiB, p2 `phonenode-data` 2 GiB, grown on first boot.
+- The initrd of that run is byte-identical to the one in the recovery image.
+- The owner steps are [03-owner-checklist.md](03-owner-checklist.md) step 5b.
+- Earlier SD images `b10e26f5…` and `277fb653…` are NCM: **don't use them.**
+
 **Failure behaviour.** The compiled-in `panic=10` applies to kernel panics, and also to initramfs-tools: its `panic()` reboots after 10 s when `panic=` is set, instead of opening a shell. A failed boot therefore restarts the phone by itself, normally into stock Android. Android's boot overwrites the pstore console from our boot. To keep the log, the owner holds the Download mode keys while the phone restarts, then boots Lineage Recovery and reads `/sys/fs/pstore` ([03-owner-checklist.md](03-owner-checklist.md), step 5b). Keep `panic=10`: an unattended phone that reboots into Android is safer than one stuck at a shell nobody can type into.
 
 **NCM has no usable OS descriptors on this kernel (checked 2027-01-02).**
@@ -308,7 +315,7 @@ Export: `~/phonenode/device/artifacts/device-kernel-y2s-20270102T051753Z` (commi
 - **Who is affected.**
   - OS-Build's gadget (ca1f731) sets `use=1` only when `interface.<f>` exists. On y2s it skips the descriptor and logs a warning: safe, but Windows 10 still sees an unknown device.
   - The debug initramfs set `use=1` whenever `os_desc` existed, so `--usb ncm` would have panicked at bind. It now applies the same guard. The Test boot 0 hand-over is `--usb rndis`, built before the fix, and unaffected.
-- **Decision for Test boot 1:** RNDIS (`os-build-phone.sh --usb-function rndis`; `USB_CONFIGFS_RNDIS=y`). Backporting the upstream f_ncm OS-descriptor patch is possible later: allocate the table in bind, create the interface dir in `alloc_inst`, free both. NCM then gets WINNCM.
+- **Decision for Test boot 1:** RNDIS (docs/decisions.md). The device-kernel export carries it as `USB_FUNCTION=rndis` (c8d3e8b, export `20270102T063844Z`, SHA256SUMS `c3177c76…2cb6cf`). OS-Build's build takes it as the default and refuses a conflicting `--usb-function` (a4957af). `USB_CONFIGFS_RNDIS=y`. Backporting the upstream f_ncm OS-descriptor patch is possible later: allocate the table in bind, create the interface dir in `alloc_inst`, free both. NCM then gets WINNCM.
 
 **Found while preparing it: the USB network on Windows 10.**
 - **The problem.** The owner's Windows 10 22H2 ships `usbncm.inf`, and it binds only devices that announce `USB\MS_COMP_WINNCM`. The generic class line is commented out. OS-Build's rootfs gadget set Microsoft OS descriptors only for RNDIS, so with NCM the owner's PC would see an unknown device.
