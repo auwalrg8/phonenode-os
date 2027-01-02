@@ -1,0 +1,116 @@
+From: PhoneNode OS Device-Kernel <noreply@phonenode.invalid>
+Subject: [PATCH] usb: gadget: f_ncm: finish the MS OS descriptor support
+
+This tree has half of mainline's f_ncm OS descriptor support: struct
+f_ncm_opts has ncm_interf_group, ncm_os_desc and ncm_ext_compat_id, and
+ncm_bind() writes f->os_desc_table[0].if_id when os_desc/use=1. But nothing
+allocates f->os_desc_table, so that write is a NULL pointer oops (a panic
+with PANIC_ON_OOPS), and ncm_alloc_inst() never creates
+functions/ncm.<name>/os_desc/interface.ncm, so userspace can't set the
+WINNCM compatible ID that Windows 10 needs to bind its NCM driver.
+
+Add the missing parts the way f_rndis in this tree (and mainline f_ncm) does:
+- ncm_alloc_inst(): initialise the ext_prop list and create interface.ncm
+  with usb_os_desc_prepare_interf_dir(); ncm_free_inst() frees it.
+- ncm_bind(): allocate a one-entry os_desc_table when the gadget uses OS
+  strings; free it on bind failure and in ncm_unbind().
+
+Applied by scripts/device-build-kernel.sh on top of LineageOS
+android_kernel_samsung_universal9830 0d6cd86ea14b (T3.12). See
+docs/build/02-phone-variant.md (USB networking).
+
+SPDX-License-Identifier: GPL-2.0
+---
+ drivers/usb/gadget/function/f_ncm.c | 38 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+
+diff --git a/drivers/usb/gadget/function/f_ncm.c b/drivers/usb/gadget/function/f_ncm.c
+index 9dcf36e9d..879a23734 100644
+--- a/drivers/usb/gadget/function/f_ncm.c
++++ b/drivers/usb/gadget/function/f_ncm.c
+@@ -1520,6 +1520,23 @@ ncm_bind(struct usb_configuration *c, struct usb_function *f)
+ 		}
+ 		ncm_opts->bound = true;
+ 	}
++
++	/*
++	 * PhoneNode T3.12: MS OS descriptor table, as in f_rndis and
++	 * mainline f_ncm. The if_id write below needs it; without it
++	 * os_desc/use=1 was a NULL pointer write.
++	 */
++	if (cdev->use_os_string) {
++		f->os_desc_table = kzalloc(sizeof(*f->os_desc_table),
++					   GFP_KERNEL);
++		if (!f->os_desc_table) {
++			status = -ENOMEM;
++			goto netdev_cleanup;
++		}
++		f->os_desc_n = 1;
++		f->os_desc_table[0].os_desc = &ncm_opts->ncm_os_desc;
++	}
++
+ 	/* need to clear local value */
+ 	ncm_reset_values(ncm);
+ 
+@@ -1657,6 +1674,9 @@ ncm_bind(struct usb_configuration *c, struct usb_function *f)
+ 		ncm->port.in_ep->driver_data = NULL;
+ 
+ netdev_cleanup:
++	kfree(f->os_desc_table);
++	f->os_desc_table = NULL;
++	f->os_desc_n = 0;
+ 	ncm_opts->bound = false;
+ 	gether_cleanup(netdev_priv(ncm_opts->net));
+ 
+@@ -1882,6 +1902,7 @@ To prevent crash in case we are not bound.
+ 	else
+ 		free_netdev(opts->net);
+ */
++	kfree(opts->ncm_interf_group);	/* single VLA chunk */
+ 	kfree(opts);
+ #ifdef CONFIG_USB_ANDROID_SAMSUNG_COMPOSITE
+ 	ncm_function_cleanup();
+@@ -1891,15 +1912,32 @@ To prevent crash in case we are not bound.
+ static struct usb_function_instance *ncm_alloc_inst(void)
+ {
+ 	struct f_ncm_opts *opts;
++	struct usb_os_desc *descs[1];
++	char *names[1];
++	struct config_group *ncm_interf_group;
+ 
+ 	opts = kzalloc(sizeof(*opts), GFP_KERNEL);
+ 	if (!opts)
+ 		return ERR_PTR(-ENOMEM);
+ 	opts->ncm_os_desc.ext_compat_id = opts->ncm_ext_compat_id;
++	INIT_LIST_HEAD(&opts->ncm_os_desc.ext_prop);
+ 
+ 	mutex_init(&opts->lock);
+ 	opts->func_inst.free_func_inst = ncm_free_inst;
+ 	config_group_init_type_name(&opts->func_inst.group, "", &ncm_func_type);
++
++	/* PhoneNode T3.12: functions/ncm.<name>/os_desc/interface.ncm */
++	descs[0] = &opts->ncm_os_desc;
++	names[0] = "ncm";
++	ncm_interf_group =
++		usb_os_desc_prepare_interf_dir(&opts->func_inst.group, 1, descs,
++					       names, THIS_MODULE);
++	if (IS_ERR(ncm_interf_group)) {
++		/* nothing else allocated yet, so not ncm_free_inst() */
++		kfree(opts);
++		return ERR_CAST(ncm_interf_group);
++	}
++	opts->ncm_interf_group = ncm_interf_group;
+ #ifdef CONFIG_USB_ANDROID_SAMSUNG_COMPOSITE
+ 	create_terminal_attribute();
+ #endif
+@@ -1931,6 +1969,10 @@ static void ncm_unbind(struct usb_configuration *c, struct usb_function *f)
+ #endif
+ 	DBG(c->cdev, "ncm unbind\n");
+ 
++	kfree(f->os_desc_table);
++	f->os_desc_table = NULL;
++	f->os_desc_n = 0;
++
+ 	ncm_string_defs[0].id = 0;
+ 	usb_free_all_descriptors(f);
+ 
