@@ -6,7 +6,11 @@
 # Config:    exynos9830_defconfig + y2s.config (both from the tree)
 #            + device/common/phonenode.config (tiers required, bringup and
 #              recommended; =m turned into =y so the initramfs needs no modules)
-#            + device/samsung-y2s/y2s-phonenode.config (cmdline, SELinux bootparam)
+#            + device/samsung-y2s/y2s-phonenode.config (cmdline, SELinux bootparam,
+#              no fbcon)
+# Patches:   device/samsung-y2s/kernel-patches/*.patch, applied in name order
+#            on a clean checkout before every build. uname -r then ends in
+#            -g<commit>-p<hash of the patches> (written to .scmversion).
 # Toolchain: LineageOS clang-r416183b prebuilt, LLVM=1 LLVM_IAS=1 (anything else
 #            builds a kernel that never starts on this bootloader, see
 #            docs/build/03-device.md), gcc-4.9 prebuilt on PATH as in the known-good
@@ -34,7 +38,8 @@
 #                          artifacts dir; the build tree must still match it
 #
 # Outputs (artifacts/<UTC time>-<kernel commit>/): Image, dtbs/, config,
-# kconfig-check.txt, merge-warnings.txt, build.log, manifest.txt, SHA256SUMS.
+# patches/, kconfig-check.txt, merge-warnings.txt, build.log, manifest.txt,
+# SHA256SUMS.
 #
 # Export (artifacts/device-kernel-y2s-<UTC time>/), the layout
 # os/phone/umbrelos-base-phone.Dockerfile takes as its device-kernel context:
@@ -69,6 +74,7 @@ DEFCONFIG="exynos9830_defconfig"
 DEVICE_CONFIG="y2s.config"
 COMMON_FRAGMENT="device/common/phonenode.config"
 DEVICE_FRAGMENT="device/samsung-y2s/y2s-phonenode.config"
+KERNEL_PATCH_DIR="device/samsung-y2s/kernel-patches"
 MERGE_TIERS="required bringup recommended"
 # USB gadget function for the rootfs (export file USB_FUNCTION). rndis, because
 # this kernel's f_ncm has half an OS-descriptor backport: no interface.ncm, and
@@ -151,9 +157,62 @@ fetch_pinned() {
 }
 
 inner_fetch() {
+    # Undo the patches of an earlier build; the next build applies them again.
+    if [[ -d "${KERNEL_DIR}/.git" ]]; then
+        run git -C "${KERNEL_DIR}" reset --quiet --hard
+        run rm -f "${KERNEL_DIR}/.scmversion"
+    fi
     fetch_pinned "${KERNEL_DIR}" "${KERNEL_REPO}" "${KERNEL_COMMIT}"
     fetch_pinned "${CLANG_DIR}" "${CLANG_REPO}" "${CLANG_COMMIT}"
     fetch_pinned "${GCC_DIR}" "${GCC_REPO}" "${GCC_COMMIT}"
+}
+
+# Our kernel patches, in name order (NUL-free paths), into the named array.
+kernel_patches() {
+    local -n _list="$1"
+    _list=()
+    [[ -d "${REPO_DIR}/${KERNEL_PATCH_DIR}" ]] || return 0
+    mapfile -d '' -t _list < <(find "${REPO_DIR}/${KERNEL_PATCH_DIR}" -maxdepth 1 -type f -name '*.patch' -print0 | LC_ALL=C sort -z)
+}
+
+# The local version the build gets from .scmversion: -g<commit>, plus
+# -p<first 8 hex of sha256 over the patches> when there are any.
+scm_version() {
+    local patches
+    kernel_patches patches
+    printf -- '-g%s' "${KERNEL_COMMIT:0:12}"
+    (( ${#patches[@]} == 0 )) || printf -- '-p%s' "$(cat -- "${patches[@]}" | sha256sum | cut -c1-8)"
+}
+
+# Start from the pinned commit, apply our patches, write .scmversion.
+prepare_kernel_tree() {
+    local patches p
+    kernel_patches patches
+    run git -C "${KERNEL_DIR}" reset --quiet --hard "${KERNEL_COMMIT}"
+    run rm -f "${KERNEL_DIR}/.scmversion"
+    [[ "${DRY_RUN}" == "true" || -z "$(git -C "${KERNEL_DIR}" status --porcelain)" ]] \
+        || die "${KERNEL_DIR} has untracked files; not ours to delete, move them away"
+    for p in "${patches[@]}"; do
+        log "patch: ${p##*/}"
+        run git -C "${KERNEL_DIR}" apply --whitespace=error-all "${p}"
+    done
+    if [[ "${DRY_RUN}" == "true" ]]; then
+        log "dry run: would write $(scm_version) to ${KERNEL_DIR}/.scmversion"
+    else
+        scm_version > "${KERNEL_DIR}/.scmversion"
+    fi
+}
+
+# The kernel tree must still hold exactly the build's patches (for export).
+check_kernel_tree() {
+    local patches i
+    kernel_patches patches
+    [[ "$(cat "${KERNEL_DIR}/.scmversion" 2> /dev/null)" == "$(scm_version)" ]] \
+        || die "${KERNEL_DIR}/.scmversion is not $(scm_version): the patches changed since the build, rebuild first"
+    for (( i = ${#patches[@]} - 1; i >= 0; i-- )); do
+        git -C "${KERNEL_DIR}" apply --reverse --check "${patches[i]}" 2> /dev/null \
+            || die "${patches[i]##*/} is not applied in ${KERNEL_DIR}: rebuild first"
+    done
 }
 
 # The common fragment, reduced to the tiers we merge, with =m turned into =y.
@@ -186,8 +245,9 @@ inner_build() {
         [[ -x "${CLANG_DIR}/bin/clang" ]] || die "clang missing, run fetch"
         clang --version | head -n 1 >&2
     fi
+    prepare_kernel_tree
 
-    run mkdir -p "${BUILD_DIR}" "${artifacts}/dtbs"
+    run mkdir -p "${BUILD_DIR}" "${artifacts}/dtbs" "${artifacts}/patches"
 
     log "configure: ${DEFCONFIG} + ${DEVICE_CONFIG} + ${COMMON_FRAGMENT} (${MERGE_TIERS}) + ${DEVICE_FRAGMENT}"
     local common="${BUILD_DIR}/phonenode-common.merge.config"
@@ -269,6 +329,9 @@ inner_build() {
     cp "${image}" "${artifacts}/Image"
     cp "${BUILD_DIR}/.config" "${artifacts}/config"
     cp "${BUILD_DIR}/System.map" "${artifacts}/System.map"
+    local patches p
+    kernel_patches patches
+    (( ${#patches[@]} == 0 )) || cp -- "${patches[@]}" "${artifacts}/patches/"
     (cd "${BUILD_DIR}/arch/arm64/boot/dts" && find . \( -name '*.dtb' -o -name '*.dtbo' \) -print0 |
         xargs -0 -r cp --parents -t "${artifacts}/dtbs/")
     {
@@ -282,6 +345,10 @@ inner_build() {
         echo "clang_version:   $(clang --version | head -n 1)"
         echo "gcc_repo:        ${GCC_REPO}"
         echo "gcc_commit:      ${GCC_COMMIT}"
+        for p in "${patches[@]}"; do
+            echo "kernel_patch:    ${p##*/} $(sha256sum "${p}" | cut -d' ' -f1)"
+        done
+        echo "scm_version:     $(scm_version)"
         echo "phonenode_repo:  $(git -C "${REPO_DIR}" rev-parse HEAD 2> /dev/null || echo unknown)$(git -C "${REPO_DIR}" diff --quiet 2> /dev/null || echo ' (dirty)')"
         echo "make:            make ARCH=arm64 LLVM=1 LLVM_IAS=1 ${DEFCONFIG} + merge_config ${DEVICE_CONFIG} ${COMMON_FRAGMENT}[${MERGE_TIERS}; m->y] ${DEVICE_FRAGMENT} + olddefconfig; Image dtbs"
         echo "cmdline:         $(grep '^CONFIG_CMDLINE=' "${BUILD_DIR}/.config")"
@@ -309,6 +376,7 @@ inner_export() {
     KBUILD_BUILD_TIMESTAMP="$(git -C "${KERNEL_DIR}" log -1 --format=%cd --date=rfc2822)"
     export KBUILD_BUILD_TIMESTAMP
     [[ "$(git -C "${KERNEL_DIR}" rev-parse HEAD)" == "${KERNEL_COMMIT}" ]] || die "kernel source is not at ${KERNEL_COMMIT}"
+    check_kernel_tree
     [[ -f "${kart}/Image" && -f "${kart}/config" && -f "${kart}/SHA256SUMS" ]] || die "${kart} is not a kernel artifacts dir"
     (cd "${kart}" && sha256sum -c --quiet SHA256SUMS) || die "${kart}: SHA256SUMS does not verify"
     local image="${BUILD_DIR}/arch/arm64/boot/Image"

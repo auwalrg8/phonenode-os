@@ -1,0 +1,38 @@
+From: PhoneNode OS Device-Kernel <noreply@phonenode.invalid>
+Subject: [PATCH] video: exynos: dpu30: pan_display in the pixel order fbdev reports
+
+decon_check_var() tells fbdev clients that 32 bpp is XRGB (red at bit 16,
+bytes B,G,R,A in memory), and decon_initial_display() programs the same
+buffer as BGRA_8888. decon_pan_display() programs RGBA_8888 instead, so a
+plain fbdev client (Xorg fbdev, a refresher calling FBIOPAN_DISPLAY) gets
+red and blue swapped. Android never takes this path: its HWC posts frames
+through the WIN_CONFIG ioctl.
+
+Applied by scripts/device-build-kernel.sh on top of LineageOS
+android_kernel_samsung_universal9830 0d6cd86ea14b. See
+docs/build/03-device-display.md.
+
+SPDX-License-Identifier: GPL-2.0
+---
+ drivers/video/fbdev/exynos/dpu30/decon_dsi.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/video/fbdev/exynos/dpu30/decon_dsi.c b/drivers/video/fbdev/exynos/dpu30/decon_dsi.c
+index 761d1a901..ed6617cbf 100644
+--- a/drivers/video/fbdev/exynos/dpu30/decon_dsi.c
++++ b/drivers/video/fbdev/exynos/dpu30/decon_dsi.c
+@@ -1303,7 +1303,13 @@ int decon_pan_display(struct fb_var_screeninfo *var, struct fb_info *info)
+ 		break;
+ 	case 24:
+ 	case 32:
+-		config.format = DECON_PIXEL_FORMAT_RGBA_8888;
++		/*
++		 * PhoneNode OS: decon_check_var() reports red at bit 16 (XRGB,
++		 * bytes B,G,R,A in memory), the order decon_initial_display()
++		 * uses. RGBA_8888 swaps red and blue for fbdev clients.
++		 * Android never takes this path (its HWC uses WIN_CONFIG).
++		 */
++		config.format = DECON_PIXEL_FORMAT_BGRA_8888;
+ 		break;
+ 	default:
+ 		decon_err("%s: Not supported bpp %d\n", __func__,
