@@ -180,8 +180,30 @@ scripts/os-kvm-builder.sh boot-arm64 -- --image <…>/phonenode-sd.img --kernel 
 | D11 | After binding, the gadget script renames the function's netdev to `usb0` (`ip link set … name usb0`). It reads `functions/<f>/ifname` only after the UDC bind. `--usb-function rndis` (build arg `USB_FUNCTION`, stored in `/etc/default/phonenode-usb-gadget`) adds RNDIS with Microsoft OS descriptors for older Windows hosts. NCM stays the default | Device-Kernel (T3.9): on the y2s kernel the NCM netdev only appears at bind, is named `ncm0`, and its ifname is read-only. Reading ifname before bind dereferences a NULL net_device. Renaming keeps one NetworkManager profile (`usb0`) for every kernel and function, and matches the debug initramfs. The phone's UDC is `10e00000.dwc3`; it is still auto-detected from `/sys/class/udc` |
 | D12 | T2.6: `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the root at packaging (root-owned, existing directory modes kept). It refuses an overlay that contains `/data`, `/etc/fstab`, `/etc/hostname`, `/etc/hosts` or `/etc/phonenode-kernel-version`. Units are enabled with symlinks built from their `[Install]` `WantedBy=`/`RequiredBy=`. If the overlay ships `*.preset` files, only their `enable` lines count; otherwise every unit it ships with an `[Install]` section is enabled. Template units need a `.wants` symlink in the overlay | docs/decisions.md: device files live in `device/<model>/overlay/`, and the rootfs stays device-neutral. The tooling image has no systemctl, and these symlinks are exactly what `systemctl enable` creates. The fixed files are set by packaging itself (D3) |
 | D13 | T2.6: `--firmware-dir <dir>` copies owner-supplied firmware into `/usr/lib/firmware` (root, 0644). The directory must be outside the repository. Both scripts print a warning, BUILD-INFO gets `firmware=owner-supplied` (otherwise `firmware=none`), `/etc/phonenode-image-info` is written in the root, and `NOT-FOR-DISTRIBUTION.txt` is written next to the image (removed again by a packaging run without firmware) | docs/decisions.md: BCM4375 firmware is never committed or distributed. The markers keep an owner-only image from being mistaken for a publishable one. `/usr/lib` because the rootfs is usrmerged (`/lib` is a symlink) |
+| D14 | A device kernel export may pin the USB gadget function with a `USB_FUNCTION` file. `os-build-phone.sh` takes it as the default and refuses a contradicting `--usb-function`. The y2s export pins `rndis` | The y2s kernel's f_ncm can't do OS descriptors (no `interface.ncm`; `use=1` with NCM panics), so Windows 10 can't bind NCM there. The choice travels with the kernel that causes it and can't be lost by forgetting a flag |
 
 ## Steps
+
+### 2027-01-02: S20+ images use RNDIS; y2s SD image rebuilt for Test boot 1 step 5b
+
+Lead decision (main 21aa4a0), from a Device-Kernel finding: the y2s `f_ncm.c` has only half an OS-descriptor backport. There's no `interface.ncm`, and `os_desc/use=1` with NCM is a NULL write in `ncm_bind` (f_ncm.c:1557-1559) that panics the kernel. ca1f731's guard only writes `use=1` when `functions/<f>/os_desc/interface.<f>` exists, so it avoids the panic, but Windows 10 can't bind NCM on this kernel. `f_rndis` is complete, **so S20+ images use RNDIS** (MS OS descriptor `RNDIS`/`5162001`). NCM with WINNCM stays the default for other devices. Device-Kernel tracks a proper backport as T3.12.
+
+**Making it durable (D14).** The device kernel export can pin the function with a `USB_FUNCTION` file (one word, `ncm` or `rndis`, whitespace trimmed). `os-build-phone.sh` (a4957af) takes it as the default, refuses an explicit `--usb-function` that contradicts it, and writes `usb_function_source` to BUILD-INFO. Without the file the default stays ncm. Agreed with Device-Kernel: their export `device-kernel-y2s-20270102T063844Z` (device c8d3e8b, `EXPORT_USB_FUNCTION` in `scripts/device-build-kernel.sh`) carries `USB_FUNCTION=rndis`; its SHA256SUMS hashes to `c3177c76a05c1006fe3b1c5683919955685b6dd5c70dd7a6b7ac18303e2cb6cf`, and its kernel files are identical to 051753Z. It lives with the kernel because the kernel causes the limit, and every y2s build passes the export, so no flag or packaging option can be forgotten. Dry-run checks: no file → ncm (default); file rndis → rndis (device kernel export); file rndis + `--usb-function ncm` → refused; bogus value → refused.
+
+Rebuild (started before a4957af existed, so it used the old export with an explicit flag):
+
+```bash
+# build VM, phonenode-os at clean origin/main 041cb7b
+scripts/os-build-phone.sh --device-kernel ~/phonenode/os-build/phone/device-kernel-y2s-20270102T051753Z --usb-function rndis
+scripts/os-phone-image.sh --rootfs ~/phonenode/os-build/phone/20270102T063800Z/umbrelos-root-arm64-phone.tar
+```
+
+| Output (`~/phonenode/os-build/phone/20270102T063800Z/`, host and VM) | sha256 |
+|---|---|
+| `phonenode-sd.img`: **the one for Test boot 1** (replaces `277fb653…` and `b10e26f5…`, both NCM) | `6a4ce04372a6bf70c4985768a27ce959938a6c02baccd7d24e582885025acfdc` |
+| `initrd.img-4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` (10,470,580 bytes, `gzip:10470580`) | `213f4e6f70d7a8383218652e92f38749f4908b6856d739c33070dcee73d4120f`, byte-identical across all three y2s runs |
+
+The rootfs `/etc/default/phonenode-usb-gadget` says `USB_FUNCTION=rndis`, and BUILD-INFO has `usb_function=rndis`. Sent to Device-Kernel for step 5b. RNDIS on the phone is untestable in QEMU (no USB device controller); it's first verified at Test boot 1 on the owner's Windows 10 PC.
 
 ### 2027-01-02: WINNCM OS descriptor for NCM; y2s SD image rebuilt for Test boot 1
 
