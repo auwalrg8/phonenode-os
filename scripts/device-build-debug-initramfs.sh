@@ -38,7 +38,7 @@ BUSYBOX_URLS=("https://deb.debian.org/debian/pool/main/b/busybox/${BUSYBOX_DEB}"
 BUSYBOX_SHA256="f907596aa4d8756d0cf26295b59cdbed56b30710ebab4b98bca3fa4e793ca19c"
 # gen_init_cpio comes from the kernel checkout of scripts/device-build-kernel.sh.
 
-TOOL_IMAGE="phonenode/device-kernel-builder:2"
+TOOL_IMAGE="phonenode/device-kernel-builder:3"
 OWNER_LABEL="org.phonenode.owner=device"
 INIT_SRC="device/debug-initramfs/init"
 # Ramdisk budget in the recovery image with the T3.6 kernel (docs/build/03-device.md).

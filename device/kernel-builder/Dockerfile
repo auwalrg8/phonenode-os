@@ -9,6 +9,7 @@
 #
 # Tag :2 adds lz4, e2fsprogs, erofs-utils and android-sdk-libsparse-utils for
 # scripts/device-extract-firmware.sh (T4.3); everything else is unchanged.
+# Tag :3 adds kmod (depmod) for the device-kernel export (T3.7).
 #
 # Build: scripts/device-build-kernel.sh image
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
@@ -27,6 +28,7 @@ RUN apt-get update && \
         flex \
         gcc \
         git \
+        kmod \
         libc6-dev \
         libelf-dev \
         libssl-dev \

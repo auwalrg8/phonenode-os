@@ -16,7 +16,7 @@
 # no binfmt/QEMU, no sudo, nothing installed on the host.
 #
 # Host footprint (everything is ours):
-#   image      phonenode/device-kernel-builder:2  (device/kernel-builder/Dockerfile)
+#   image      phonenode/device-kernel-builder:3  (device/kernel-builder/Dockerfile)
 #   containers phonenode-device-kernel-*, removed on exit (--rm),
 #              labels org.phonenode.owner=device, project=phonenode
 #   limits     --cpus 6 --memory 12g, nice 19 + ionice idle inside
@@ -29,9 +29,24 @@
 #   scripts/device-build-kernel.sh all      [--dry-run]   image + fetch + build
 #   scripts/device-build-kernel.sh status                 our containers, image, disk use
 #   scripts/device-build-kernel.sh clean    [--dry-run]   remove the build dir (sources and artifacts kept)
+#   scripts/device-build-kernel.sh export ARTIFACTS [--dry-run]
+#                          device-kernel export for OS-Build (T3.7) from a build's
+#                          artifacts dir; the build tree must still match it
 #
 # Outputs (artifacts/<UTC time>-<kernel commit>/): Image, dtbs/, config,
 # kconfig-check.txt, merge-warnings.txt, build.log, manifest.txt, SHA256SUMS.
+#
+# Export (artifacts/device-kernel-y2s-<UTC time>/), the layout
+# os/phone/umbrelos-base-phone.Dockerfile takes as its device-kernel context:
+#   KERNEL_VERSION               <kver>
+#   boot/config-<kver>           the kernel .config
+#   lib/modules/<kver>/modules.* from modules_install + depmod. No .ko files:
+#                                this config has no =m options, so it is only
+#                                modules.builtin (lets modprobe accept built-in
+#                                drivers), an empty modules.order, and depmod's
+#                                index files
+#   Image, vmlinuz -> Image      the kernel (the same bytes as in ARTIFACTS)
+#   manifest.txt, modules.log, SHA256SUMS
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,7 +60,7 @@ CLANG_COMMIT="54220fd601050b350b2af7adc913089ebf0e7aed"    # lineage-20.0 HEAD
 GCC_REPO="https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git"
 GCC_COMMIT="5e030eafe024784a73cdf47e6936ac0dbfc763dc"      # lineage-19.1 HEAD
 
-TOOL_IMAGE="phonenode/device-kernel-builder:2"
+TOOL_IMAGE="phonenode/device-kernel-builder:3"
 OWNER_LABEL="org.phonenode.owner=device"
 DEFCONFIG="exynos9830_defconfig"
 DEVICE_CONFIG="y2s.config"
@@ -270,6 +285,66 @@ inner_build() {
     cat "${artifacts}/manifest.txt" >&2
 }
 
+inner_export() {
+    local kart="$1" out="$2"
+    require_inside_root "${BUILD_DIR}"
+    require_inside_root "${kart}"
+    require_inside_root "${out}"
+    local kmake=(nice -n 19 ionice -c 3 make -C "${KERNEL_DIR}" "O=${BUILD_DIR}" ARCH=arm64 LLVM=1 LLVM_IAS=1)
+    export PATH="${CLANG_DIR}/bin:${GCC_DIR}/bin:${PATH}"
+    export KBUILD_BUILD_USER="phonenode"
+    export KBUILD_BUILD_HOST="phonenode-builder"
+    if [[ "${DRY_RUN}" == "true" ]]; then
+        log "dry run: would check ${kart} against ${BUILD_DIR}, make modules, modules_install + depmod into ${out}, add config, Image, KERNEL_VERSION, manifest, SHA256SUMS"
+        return 0
+    fi
+    KBUILD_BUILD_TIMESTAMP="$(git -C "${KERNEL_DIR}" log -1 --format=%cd --date=rfc2822)"
+    export KBUILD_BUILD_TIMESTAMP
+    [[ "$(git -C "${KERNEL_DIR}" rev-parse HEAD)" == "${KERNEL_COMMIT}" ]] || die "kernel source is not at ${KERNEL_COMMIT}"
+    [[ -f "${kart}/Image" && -f "${kart}/config" && -f "${kart}/SHA256SUMS" ]] || die "${kart} is not a kernel artifacts dir"
+    (cd "${kart}" && sha256sum -c --quiet SHA256SUMS) || die "${kart}: SHA256SUMS does not verify"
+    local image="${BUILD_DIR}/arch/arm64/boot/Image"
+    cmp -s "${BUILD_DIR}/.config" "${kart}/config" || die "the build tree's .config is not ${kart}/config: rebuild, then export the new artifacts"
+    cmp -s "${image}" "${kart}/Image" || die "the build tree's Image is not ${kart}/Image: rebuild, then export the new artifacts"
+    [[ ! -e "${out}" ]] || die "${out} exists"
+    grep -q '=m$' "${kart}/config" && warn "config has =m options: their .ko files will be in the export"
+
+    local kver
+    kver="$(cat "${BUILD_DIR}/include/config/kernel.release")"
+    grep -qx "kernel_release:  ${kver}" "${kart}/manifest.txt" || die "kernel release ${kver} does not match ${kart}/manifest.txt"
+    run mkdir -p "${out}/boot"
+    log "make modules (log: ${out}/modules.log)"
+    "${kmake[@]}" -j"${JOBS}" modules > "${out}/modules.log" 2>&1 || { tail -n 20 "${out}/modules.log" >&2; die "make modules failed"; }
+    cmp -s "${image}" "${kart}/Image" || die "make modules changed the Image: the export would not match ${kart}"
+    "${kmake[@]}" INSTALL_MOD_PATH="${out}" DEPMOD=/bin/true modules_install >> "${out}/modules.log" 2>&1 \
+        || { tail -n 20 "${out}/modules.log" >&2; die "modules_install failed"; }
+    # build/source point into this server's build tree: meaningless in the rootfs.
+    rm -f "${out}/lib/modules/${kver}/build" "${out}/lib/modules/${kver}/source"
+    /sbin/depmod -b "${out}" "${kver}"
+    cp "${kart}/config" "${out}/boot/config-${kver}"
+    cp "${kart}/Image" "${out}/Image"
+    ln -s Image "${out}/vmlinuz"
+    printf '%s\n' "${kver}" > "${out}/KERNEL_VERSION"
+    local nko nbuiltin
+    nko="$(find "${out}/lib/modules" -name '*.ko*' | wc -l)"
+    nbuiltin="$(wc -l < "${out}/lib/modules/${kver}/modules.builtin")"
+    {
+        echo "PhoneNode OS device-kernel export for OS-Build (T3.7)"
+        echo "exported_at_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "kernel_release:  ${kver}"
+        echo "from_artifacts:  ${kart}"
+        echo "image_sha256:    $(sha256sum "${out}/Image" | cut -d' ' -f1)"
+        echo "modules:         ${nko} loadable (.ko), ${nbuiltin} built-in listed in modules.builtin"
+        echo "initramfs-modules: none (no loadable modules)"
+        echo "phonenode_repo:  $(git -C "${REPO_DIR}" rev-parse HEAD 2> /dev/null || echo unknown)"
+        echo "tool_image:      ${TOOL_IMAGE}"
+        echo "depmod:          $(/sbin/depmod -V | head -n 1)"
+    } > "${out}/manifest.txt"
+    (cd "${out}" && find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum > SHA256SUMS)
+    log "done: ${out}"
+    cat "${out}/manifest.txt" >&2
+}
+
 # ============================================================================
 # On the host
 # ============================================================================
@@ -353,6 +428,21 @@ cmd_build() {
     fi
 }
 
+cmd_export() {
+    [[ ${#ARGS[@]} -eq 1 ]] || die "usage: $(basename "$0") export ARTIFACTS_DIR"
+    require_docker
+    require_tool_image
+    take_lock
+    local kart out
+    kart="$(realpath -m -- "${ARGS[0]}")"
+    out="${ARTIFACT_ROOT}/device-kernel-y2s-$(date -u +%Y%m%dT%H%M%SZ)"
+    require_inside_root "${kart}"
+    require_inside_root "${out}"
+    in_container export none _inner-export "${kart}" "${out}"
+    [[ "${DRY_RUN}" == "true" ]] && inner_export "${kart}" "${out}"
+    return 0
+}
+
 cmd_status() {
     docker ps -a --filter "label=${OWNER_LABEL}" --format '{{.Names}}\t{{.Status}}\t{{.Image}}' || true
     docker image ls "${TOOL_IMAGE%%:*}" || true
@@ -387,7 +477,9 @@ case "${COMMAND}" in
     all)    cmd_image; cmd_fetch; cmd_build ;;
     status) cmd_status ;;
     clean)  cmd_clean ;;
+    export) cmd_export ;;
     _inner-fetch) inner_fetch ;;
+    _inner-export) [[ ${#ARGS[@]} -eq 2 ]] || die "_inner-export needs the artifacts and output dirs"; inner_export "${ARGS[0]}" "${ARGS[1]}" ;;
     _inner-build) [[ ${#ARGS[@]} -eq 1 ]] || die "_inner-build needs the artifact dir"; inner_build "${ARGS[0]}" ;;
     -h|--help) usage ;;
     *) usage >&2; die "unknown command: ${COMMAND}" ;;

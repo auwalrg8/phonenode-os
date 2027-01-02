@@ -4,14 +4,14 @@
 # followed by a gzip main archive pass; zstd/xz main archives, misaligned
 # archives and cpio-only files are refused.
 #
-# Runs on the x86_64 Docker host, in phonenode/device-kernel-builder:2 with
+# Runs on the x86_64 Docker host, in phonenode/device-kernel-builder:3 with
 # --network none, labelled org.phonenode.owner=device / project=phonenode.
 # Files: ~/phonenode/device/test/ramdisk-segments/ (recreated each run).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
-TOOL_IMAGE="phonenode/device-kernel-builder:2"
+TOOL_IMAGE="phonenode/device-kernel-builder:3"
 PHONENODE_ROOT="${PHONENODE_ROOT:-${HOME}/phonenode/device}"
 T="${PHONENODE_ROOT}/test/ramdisk-segments"
 

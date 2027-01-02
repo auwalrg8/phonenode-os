@@ -13,14 +13,14 @@
 #    tables checksum, a super image without a vendor partition.
 #
 # Runs on the x86_64 Docker host. Generation runs in our tool image
-# phonenode/device-kernel-builder:2 with --network none; only the pinned
+# phonenode/device-kernel-builder:3 with --network none; only the pinned
 # super_empty.img download (step 1) uses the network, on the host.
 # Files: ~/phonenode/device/test/extract-firmware/ (recreated each run).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
-TOOL_IMAGE="phonenode/device-kernel-builder:2"
+TOOL_IMAGE="phonenode/device-kernel-builder:3"
 PHONENODE_ROOT="${PHONENODE_ROOT:-${HOME}/phonenode/device}"
 T="${PHONENODE_ROOT}/test/extract-firmware"
 EMPTY_URL="https://mirrorbits.lineageos.org/full/y2s/20261226/super_empty.img"
