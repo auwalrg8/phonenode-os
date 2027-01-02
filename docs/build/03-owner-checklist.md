@@ -95,7 +95,7 @@ Stock path, [Step 5a](03-device-stock-path.md#step-5a-test-boot-0--our-kernel-no
 
 ### Step 5b: Test boot 1 — PhoneNode OS from the microSD card
 
-> **Not ready: new files coming.** The files below have a kernel that would crash at display start (fbcon, [03-device-display.md](03-device-display.md)). Device-Kernel replaces them and the hashes in this step once OS-Build's rebuilt image is in. Don't download or flash them.
+> **Not ready: the card image is still coming.** The new recovery image is built (`~/phonenode/device/artifacts/recovery-20270102T115018Z/`, SHA-256 `2e6ca10c96760a380c0f45c630a163e6a37d3da6f35acc9cc796801c6620e948`, kernel without fbcon). OS-Build rebuilds the microSD image after its kiosk QA round; Device-Kernel then puts both files in a new hand-over folder and replaces the paths and hashes below. The files listed below now have a kernel that would crash at display start ([03-device-display.md](03-device-display.md)). Don't download or flash them.
 
 The first real PhoneNode OS boot: our kernel in the recovery partition, the system on the microSD card. It writes only the recovery partition and the card. Your Android, its data and EFS are not touched, and the phone's internal storage is never written.
 
