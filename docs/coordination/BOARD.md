@@ -33,7 +33,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 
 | T4.2 | y2s device overlay in `device/samsung-y2s/overlay/` (copied into the SD image at packaging): charge limit (batt_full_capacity=80), locally administered Wi-Fi MAC from machine-id → /sys/wifi/mac_addr before NetworkManager, thermal logging + userspace cap | Device-Kernel | done | 1597843..f57e3c8: charge limit, Wi-Fi MAC, thermal; 26/26 tests |
 | T4.3 | Wi-Fi firmware extraction script: owner's own stock AP package → lpunpack vendor → /lib/firmware files. Output stays on the owner's machines, never committed (.gitignore guard) | Device-Kernel | done | 3ebcb31..12a2595: 23/23 tests, own liblp reader; first real run needs the owner's AP package |
-| T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | doing | y2s export received 2027-01-02 |
+| T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | done | d409dc0: initramfs 10,470,580 B of 23,367,680, pure gzip. SD image (≥ 11 GiB card) handed to Device-Kernel |
 | T2.8 | Watch for the "Incorrect password" seen once on the discarded M2 run | OS-Build | open | not reproduced on the fixed image |
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
