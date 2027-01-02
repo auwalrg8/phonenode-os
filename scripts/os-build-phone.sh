@@ -33,8 +33,9 @@ Usage: $(basename "$0") [options]
                           into ${STANDIN_DIR}, and use it.
   --device-kernel <dir>   Use a device kernel export (lib/modules/<kver>/ may be empty,
                           boot/config-<kver>, KERNEL_VERSION, optional initramfs-modules).
-  --usb-function <f>      USB network gadget: ncm (default; Linux, macOS, Windows 11) or
-                          rndis (older Windows hosts).
+  --usb-function <f>      USB network gadget: ncm (default) or rndis. A device kernel export
+                          with a USB_FUNCTION file pins it (the S20+ y2s export: rndis);
+                          a contradicting --usb-function is refused.
   --builder <name>        buildx builder (default: upstream's pinned one, so the cache from
                           the stock build is reused; created with the pinned BuildKit image
                           if missing).
@@ -48,7 +49,7 @@ EOF
 MODE=""
 DEVICE_KERNEL_DIR=""
 BUILDER=""
-USB_FUNCTION=ncm
+USB_FUNCTION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --probe) MODE=probe ;;
@@ -63,7 +64,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 [[ -n "${MODE}" ]] || { usage >&2; die "choose --probe, --stand-in-kernel or --device-kernel"; }
-[[ "${USB_FUNCTION}" == ncm || "${USB_FUNCTION}" == rndis ]] || die "--usb-function must be ncm or rndis"
+[[ -z "${USB_FUNCTION}" || "${USB_FUNCTION}" == ncm || "${USB_FUNCTION}" == rndis ]] || die "--usb-function must be ncm or rndis"
 
 require_strictly_under_root "${PHONE_DIR}"
 
@@ -147,6 +148,29 @@ else
     KVER="<kver>"
 fi
 
+# USB gadget function. A device kernel export may pin it with a USB_FUNCTION
+# file (one word, ncm or rndis) when its kernel can't do the other one, e.g.
+# the S20+ y2s kernel: its f_ncm has no usable OS descriptor, so Windows can't
+# bind NCM and os_desc/use=1 with NCM panics it. The export's choice is the
+# default, and an explicit --usb-function that contradicts it is refused.
+USB_FUNCTION_SOURCE="--usb-function"
+pinned=""
+if [[ -f "${DEVICE_KERNEL_DIR}/USB_FUNCTION" ]]; then
+    pinned="$(tr -d '[:space:]' < "${DEVICE_KERNEL_DIR}/USB_FUNCTION")"
+    [[ "${pinned}" == ncm || "${pinned}" == rndis ]] || die "${DEVICE_KERNEL_DIR}/USB_FUNCTION must say ncm or rndis, not '${pinned}'"
+fi
+if [[ -n "${pinned}" ]]; then
+    if [[ -n "${USB_FUNCTION}" && "${USB_FUNCTION}" != "${pinned}" ]]; then
+        die "--usb-function ${USB_FUNCTION} contradicts the device kernel export, which pins ${pinned} (${DEVICE_KERNEL_DIR}/USB_FUNCTION)"
+    fi
+    [[ -n "${USB_FUNCTION}" ]] || USB_FUNCTION_SOURCE="device kernel export"
+    USB_FUNCTION="${pinned}"
+elif [[ -z "${USB_FUNCTION}" ]]; then
+    USB_FUNCTION=ncm
+    USB_FUNCTION_SOURCE="default"
+fi
+log "USB gadget function: ${USB_FUNCTION} (${USB_FUNCTION_SOURCE})"
+
 # ---------------------------------------------------------------------------
 # Task (b): the -phone rootfs.
 # ---------------------------------------------------------------------------
@@ -178,9 +202,9 @@ run env \
         -f os/phone/docker-bake.hcl
 
 if [[ "${DRY_RUN}" != "true" ]]; then
-    printf 'phonenode_os=%s\nupstream=%s\ndevice_kernel=%s\ndevice_kernel_dir=%s\nsource_date_epoch=%s\nusb_function=%s\n%s\nelapsed_s=%s\n' \
+    printf 'phonenode_os=%s\nupstream=%s\ndevice_kernel=%s\ndevice_kernel_dir=%s\nsource_date_epoch=%s\nusb_function=%s\nusb_function_source=%s\n%s\nelapsed_s=%s\n' \
         "$(git -C "${REPO_ROOT}" rev-parse HEAD)" "$(git -C "${UPSTREAM_DIR}" rev-parse HEAD)" \
-        "${KVER}" "${DEVICE_KERNEL_DIR}" "${TAR_EPOCH}" "${USB_FUNCTION}" "$(printf '%s\n' "${PIN_ENV[@]}")" \
+        "${KVER}" "${DEVICE_KERNEL_DIR}" "${TAR_EPOCH}" "${USB_FUNCTION}" "${USB_FUNCTION_SOURCE}" "$(printf '%s\n' "${PIN_ENV[@]}")" \
         "$(( $(date +%s) - start_ts ))" > "${OUT_DIR}/BUILD-INFO"
     ls -lh "${OUT_TAR}"
 fi
