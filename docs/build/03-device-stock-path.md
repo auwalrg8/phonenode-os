@@ -111,10 +111,10 @@ The first time our own kernel runs on the phone. It carries only the small **deb
 
 | Field | Value |
 |---|---|
-| File | `phonenode-recovery.img` (server: `~/phonenode/device/artifacts/recovery-20270101T152902Z/`) |
+| File | `phonenode-recovery.img` (server: `~/phonenode/device/artifacts/recovery-20270102T095703Z/`) |
 | Size | 69 009 408 bytes (exactly the recovery partition) |
-| SHA-256 | `76d7f0d014cfffae74290e7b37bc9929ef5352209dbc981520cf78fc8bb941a4` |
-| Contents | T3.6 kernel `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b` (Image SHA-256 `a2910858…813a`) + debug initramfs `--mode shell --usb rndis` (SHA-256 `05cb539c…b123`, built from commit `63e70fb`) + our DTB/DTBO tables, AVB footer as Lineage's |
+| SHA-256 | `95912d41f46e6ede08482b1efb9a2733041bbac7029b5458b233d4d36759b94b` |
+| Contents | T3.13 kernel `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b-p0d90e4a7` (Image SHA-256 `21c45dab…a097`, no framebuffer console: the earlier `76d7f0d0…` image would crash at display start, [03-device-display.md](03-device-display.md)) + debug initramfs `--mode shell --usb rndis` (SHA-256 `05cb539c…b123`, built from commit `63e70fb`) + our DTB/DTBO tables, AVB footer as Lineage's |
 
 Why RNDIS and not NCM for this first image: Windows 10 has a built-in driver for RNDIS ("Remote NDIS Compatible Device"), and the image announces itself with the Microsoft OS descriptor that makes Windows pick it without any driver install. Windows' own NCM driver is newer, and we couldn't confirm that Windows 10 22H2 picks it up by itself. NCM (what the umbrelOS system uses later) gets tested once this link works. Why `shell` mode: with no microSD card there is nothing to switch to, so it stays in the debug shell right away.
 

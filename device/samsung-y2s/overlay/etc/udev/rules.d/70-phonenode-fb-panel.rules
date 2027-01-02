@@ -1,0 +1,5 @@
+# The built-in panel's framebuffer: DECON decon_f (19050000.decon_f). decon_s
+# (DisplayPort) and decon_t (writeback) register framebuffers too, and
+# decon_f may probe late, so fb0 is not guaranteed to be the panel.
+# docs/build/03-device-display.md
+SUBSYSTEM=="graphics", KERNEL=="fb[0-9]*", KERNELS=="19050000.decon_f", SYMLINK+="fb-panel"
