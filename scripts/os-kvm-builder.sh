@@ -60,6 +60,7 @@ REF="main"
 BUILD_ARGS=""
 ARM64_CPUS=4
 ARM64_MEMORY_MB=4096
+PORTS_FILE="${REPO_DIR}/tools/phone-viewer/ports.txt"
 ASSUME_YES=false
 
 usage() {
@@ -84,6 +85,8 @@ Boot test (T1.4):
   boot-arm64 [-- os-vm-arm64.sh options]
                 Run scripts/os-vm-arm64.sh (TCG) inside ${TOOL_IMAGE} as container
                 ${ARM64_CONTAINER}. Default image: the newest fetched artifact.
+                Adds a forward for every line of --ports-file (local:server; the
+                guest port is the local one, and 8080 is the UI on guest 80).
   stop-arm64    Stop that container
   forward <port>[:<guest>]...
                 Add forwards to the running arm64 VM through QMP, bound to 127.0.0.1
@@ -102,6 +105,8 @@ Options:
   --ref <ref>            Branch, tag or commit to build (default: ${REF})
   --arm64-cpus <n>       boot-arm64 vCPUs and container CPU cap (default: ${ARM64_CPUS})
   --arm64-memory <MiB>   boot-arm64 RAM; container cap is this + 1024 (default: ${ARM64_MEMORY_MB})
+  --ports-file <path>    boot-arm64 forwards (default: ${PORTS_FILE});
+                         "none" for only the UI and SSH forwards
   --yes                  Confirm destroy
   --dry-run              Print the commands, run nothing
   -h, --help             Show this help
@@ -128,6 +133,7 @@ while [[ $# -gt 0 ]]; do
         --ref) REF="${2:?}"; shift ;;
         --arm64-cpus) ARM64_CPUS="${2:?}"; shift ;;
         --arm64-memory) ARM64_MEMORY_MB="${2:?}"; shift ;;
+        --ports-file) PORTS_FILE="${2:?}"; shift ;;
         --yes) ASSUME_YES=true ;;
         --dry-run) DRY_RUN=true ;;
         -h|--help) usage; exit 0 ;;
@@ -448,6 +454,25 @@ cmd_boot_arm64() {
         args+=(--image "${d:-<newest artifact dir>}/umbrelos-arm64.img")
     fi
     args+=(--cores "${ARM64_CPUS}" --memory "${ARM64_MEMORY_MB}" --accel tcg)
+    # Forwards from the shared list (tools/phone-viewer/ports.txt), the same
+    # file the owner's tunnel reads, so a VM restart keeps every app port.
+    if [[ "${PORTS_FILE}" != "none" ]]; then
+        [[ -f "${PORTS_FILE}" ]] || die "no ports file ${PORTS_FILE} (pass --ports-file none to skip)"
+        local line lport sport n=0
+        while IFS= read -r line || [[ -n "${line}" ]]; do
+            line="${line%%#*}"; line="${line//[[:space:]]/}"
+            [[ -n "${line}" ]] || continue
+            [[ "${line}" =~ ^([0-9]+):([0-9]+)$ ]] || die "bad line in ${PORTS_FILE}: '${line}'"
+            lport="${BASH_REMATCH[1]}"; sport="${BASH_REMATCH[2]}"
+            if [[ "${lport}" == "8080" ]]; then
+                args+=(--http-port "${sport}")
+            else
+                args+=(--forward-port "${sport}:${lport}")
+            fi
+            n=$((n + 1))
+        done < "${PORTS_FILE}"
+        log "${n} forwards from ${PORTS_FILE}"
+    fi
     # A hostfwd whose host port is taken makes QEMU exit at start; fail early
     # with a clear message instead. Host ports: --ssh-port/--http-port (the VM
     # script's defaults 2222/8080) and every --forward-port.

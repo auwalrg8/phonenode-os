@@ -188,6 +188,16 @@ This is for walking through PhoneNode OS in a browser before it goes on a phone.
 
 Use the newest stand-in-kernel build that has the D7a grow fix (at the time of writing `phone/20270101T225857Z`), on a fresh overlay so onboarding starts from zero.
 
+**Update (all app ports):** the forwards now come from `tools/phone-viewer/ports.txt`. It has one `local:server` line for every app in `getumbrel/umbrel-apps` (463 ports at d2184ab1, plus the UI and app auth). `boot-arm64` reads it by default (`--ports-file`), and so does the owner's `start-tunnel.ps1`, so the `$PORTS` loop below is no longer needed. The guest port is the local port, except `8080`, which is guest 80. Regenerate the file on the server after the app store changes:
+
+```bash
+git -C ~/phonenode/os-build/tmp/umbrel-apps pull --ff-only
+scripts/os-app-ports.sh --apps-dir ~/phonenode/os-build/tmp/umbrel-apps \
+    --out tools/phone-viewer/ports.txt --keep tools/phone-viewer/ports.txt
+```
+
+Ports taken on the host are moved 10000 higher (8085 → 18085 as before). `--keep` keeps the server ports already in use by our running forwards.
+
 **1. On the server: boot it** (TCG, 4 vCPU / 4 GiB, fresh 64G overlay). `boot-arm64` runs QEMU in a detached container (`docker run -d`), so it keeps running after SSH logs out. No tmux is needed. Use absolute paths, because the container doesn't share your working directory.
 
 ```bash
@@ -232,6 +242,16 @@ Leave that window open, then browse to `http://localhost:8080`. Apps open on `ht
 `os-kvm-builder.sh stop-arm64` stops it. The next `boot-arm64` reuses the overlay (the account is kept). For a fresh start, move the overlay aside as in step 1.
 
 ## Steps
+
+### 2027-01-02: T2.9 forwards for every store app
+
+The owner installed Cashu.me (port 3194, not forwarded). `os-kvm-builder.sh forward 3194` was added at 09:10:58Z. Then `scripts/os-app-ports.sh` generated `tools/phone-viewer/ports.txt` from getumbrel/umbrel-apps d2184ab1:
+- 464 apps, 463 distinct `port:` values.
+- 91 apps have dependencies, and all are apps in the same repo, so their ports are already covered.
+- No app uses guest 80, 2000 or 2222; nothing was skipped.
+- Remapped because the host port is taken: 3100→13100 (core-lightning-rtl), 4000→14000 (ordinals), 5037→15037 (changedetection-io), 5173→15173 (stash), 8000→18000 (zeronote), 8085→18085 (gitea), 8765→18765 (mattermost), 8787→18787 (readarr), 11434→21434 (ollama).
+
+The other 412 forwards were added to the running VM with `forward` (log: `logs/t29-forward-all.log`). `forwards` now shows 466 `HOST_FORWARD` rules (SSH, UI, app auth and 463 app ports), so no app needed a restart. `boot-arm64 --dry-run` with the file gives `--http-port 8080` plus 464 `--forward-port`. `start-tunnel.ps1`'s parser reads 465 forwards, a command line of about 10.8k characters.
 
 ### 2027-01-02: T2.9 demo VM for the owner (`-phone` stand-in build, fresh overlay)
 
