@@ -45,6 +45,9 @@
 #                                modules.builtin (lets modprobe accept built-in
 #                                drivers), an empty modules.order, and depmod's
 #                                index files
+#   USB_FUNCTION                 USB gadget function this kernel supports for
+#                                the rootfs gadget (EXPORT_USB_FUNCTION below);
+#                                os-build-phone.sh takes it as its default
 #   Image, vmlinuz -> Image      the kernel (the same bytes as in ARTIFACTS)
 #   manifest.txt, modules.log, SHA256SUMS
 set -euo pipefail
@@ -67,6 +70,11 @@ DEVICE_CONFIG="y2s.config"
 COMMON_FRAGMENT="device/common/phonenode.config"
 DEVICE_FRAGMENT="device/samsung-y2s/y2s-phonenode.config"
 MERGE_TIERS="required bringup recommended"
+# USB gadget function for the rootfs (export file USB_FUNCTION). rndis, because
+# this kernel's f_ncm has half an OS-descriptor backport: no interface.ncm, and
+# os_desc/use=1 with NCM is a NULL write in ncm_bind() (f_ncm.c:1557-1559), so
+# Windows 10 can't get WINNCM. Back to ncm after T3.12 (docs/decisions.md).
+EXPORT_USB_FUNCTION="rndis"
 
 PHONENODE_ROOT="${PHONENODE_ROOT:-${HOME}/phonenode/device}"
 CPUS=6
@@ -325,6 +333,7 @@ inner_export() {
     cp "${kart}/Image" "${out}/Image"
     ln -s Image "${out}/vmlinuz"
     printf '%s\n' "${kver}" > "${out}/KERNEL_VERSION"
+    printf '%s\n' "${EXPORT_USB_FUNCTION}" > "${out}/USB_FUNCTION"
     local nko nbuiltin
     nko="$(find "${out}/lib/modules" -name '*.ko*' | wc -l)"
     nbuiltin="$(wc -l < "${out}/lib/modules/${kver}/modules.builtin")"
@@ -336,6 +345,7 @@ inner_export() {
         echo "image_sha256:    $(sha256sum "${out}/Image" | cut -d' ' -f1)"
         echo "modules:         ${nko} loadable (.ko), ${nbuiltin} built-in listed in modules.builtin"
         echo "initramfs-modules: none (no loadable modules)"
+        echo "usb_function:    ${EXPORT_USB_FUNCTION} (f_ncm lacks OS descriptors on this kernel; T3.12)"
         echo "phonenode_repo:  $(git -C "${REPO_DIR}" rev-parse HEAD 2> /dev/null || echo unknown)"
         echo "tool_image:      ${TOOL_IMAGE}"
         echo "depmod:          $(/sbin/depmod -V | head -n 1)"
