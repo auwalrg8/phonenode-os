@@ -299,6 +299,17 @@ Export: `~/phonenode/device/artifacts/device-kernel-y2s-20270102T051753Z` (commi
 
 **Failure behaviour.** The compiled-in `panic=10` applies to kernel panics, and also to initramfs-tools: its `panic()` reboots after 10 s when `panic=` is set, instead of opening a shell. A failed boot therefore restarts the phone by itself, normally into stock Android. Android's boot overwrites the pstore console from our boot. To keep the log, the owner holds the Download mode keys while the phone restarts, then boots Lineage Recovery and reads `/sys/fs/pstore` ([03-owner-checklist.md](03-owner-checklist.md), step 5b). Keep `panic=10`: an unattended phone that reboots into Android is safer than one stuck at a shell nobody can type into.
 
+**NCM has no usable OS descriptors on this kernel (checked 2027-01-02).**
+- **The source.** The y2s `drivers/usb/gadget/function/f_ncm.c` at pin `0d6cd86e` has half a backport:
+  - `u_ncm.h:27-29` has the `ncm_interf_group`, `ncm_os_desc` and `ncm_ext_compat_id` fields;
+  - `ncm_alloc_inst()` (`f_ncm.c:1892-1908`) never calls `usb_os_desc_prepare_interf_dir()`, so there is no `functions/ncm.*/os_desc/interface.ncm`;
+  - nothing allocates `f->os_desc_table`, but `ncm_bind()` at `f_ncm.c:1557-1559` writes `f->os_desc_table[0].if_id` whenever `cdev->use_os_string` is set.
+- **The consequence.** Setting `os_desc/use=1` with NCM in the configuration is a NULL write at UDC bind. With `CONFIG_PANIC_ON_OOPS=y` that panics the kernel and reboots the phone. `f_rndis.c` is complete: it allocates the table at lines 734-739 and creates `interface.rndis` at line 1023.
+- **Who is affected.**
+  - OS-Build's gadget (ca1f731) sets `use=1` only when `interface.<f>` exists. On y2s it skips the descriptor and logs a warning: safe, but Windows 10 still sees an unknown device.
+  - The debug initramfs set `use=1` whenever `os_desc` existed, so `--usb ncm` would have panicked at bind. It now applies the same guard. The Test boot 0 hand-over is `--usb rndis`, built before the fix, and unaffected.
+- **Decision for Test boot 1:** RNDIS (`os-build-phone.sh --usb-function rndis`; `USB_CONFIGFS_RNDIS=y`). Backporting the upstream f_ncm OS-descriptor patch is possible later: allocate the table in bind, create the interface dir in `alloc_inst`, free both. NCM then gets WINNCM.
+
 **Found while preparing it: the USB network on Windows 10.**
 - **The problem.** The owner's Windows 10 22H2 ships `usbncm.inf`, and it binds only devices that announce `USB\MS_COMP_WINNCM`. The generic class line is commented out. OS-Build's rootfs gadget set Microsoft OS descriptors only for RNDIS, so with NCM the owner's PC would see an unknown device.
 - **The fix.** It was reported to OS-Build: announce compatible ID `WINNCM` for NCM, as the debug initramfs does. Linux and macOS ignore the descriptor. The fallback is `--usb-function rndis`.

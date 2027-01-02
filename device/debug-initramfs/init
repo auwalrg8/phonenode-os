@@ -163,20 +163,24 @@ usb_up() {
     echo "$USB_FUNCTION" > "$G/configs/c.1/strings/0x409/configuration"
     echo 250 > "$G/configs/c.1/MaxPower"
     # Microsoft OS descriptors: Windows then binds its in-box driver by itself.
-    if [ -d "$G/os_desc" ]; then
-        case $USB_FUNCTION in
-            ncm)   cid=WINNCM; sub="" ;;
-            rndis) cid=RNDIS;  sub=5162001 ;;
-        esac
+    # Only when the function has its interface.<name> directory. The y2s
+    # f_ncm.c has half a backport: no interface.ncm and no os_desc_table, yet
+    # ncm_bind() writes os_desc_table[0] when os_desc/use=1 (f_ncm.c:1557-1559),
+    # a NULL write that panics this kernel (PANIC_ON_OOPS=y). f_rndis is complete.
+    case $USB_FUNCTION in
+        ncm)   cid=WINNCM; sub="" ;;
+        rndis) cid=RNDIS;  sub=5162001 ;;
+    esac
+    iface="$G/functions/$f/os_desc/interface.$USB_FUNCTION"
+    if [ -d "$G/os_desc" ] && [ -d "$iface" ]; then
         echo 1 > "$G/os_desc/use"
         echo 0xcd > "$G/os_desc/b_vendor_code"
         echo MSFT100 > "$G/os_desc/qw_sign"
-        for d in "$G/functions/$f"/os_desc/interface.*; do
-            [ -d "$d" ] || continue
-            echo "$cid" > "$d/compatible_id"
-            [ -n "$sub" ] && echo "$sub" > "$d/sub_compatible_id"
-        done
+        echo "$cid" > "$iface/compatible_id"
+        [ -n "$sub" ] && echo "$sub" > "$iface/sub_compatible_id"
         ln -s "$G/configs/c.1" "$G/os_desc/c.1" 2> /dev/null
+    else
+        log "no OS descriptor support for $USB_FUNCTION in this kernel: Windows may need a driver (use --usb rndis for Windows 10)"
     fi
     ln -s "$G/functions/$f" "$G/configs/c.1/$f"
     if ! echo "$udc" > "$G/UDC"; then
