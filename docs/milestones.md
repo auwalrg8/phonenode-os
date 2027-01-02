@@ -15,14 +15,15 @@ Each milestone ends with: committed code or docs, a progress entry in `docs/prog
 - [x] Record test server specs (CPU arch, KVM, RAM, disk) in `docs/build/01-umbrelos-arm64-qemu.md`. No IPs or secrets.
 - [x] Build upstream umbrelOS for generic arm64 from the pinned commit
 - [x] Boot it in QEMU (`vm.sh` or our own script) and reach the web UI through an SSH tunnel
-- [ ] Install one app (e.g. Bitcoin Node on signet or pruned) to prove Docker works. Carried over to M2: done on the `-phone` build
+- [x] Install one app to prove Docker works. Carried over to M2 and done there (Excalidraw on the `-phone` build)
 - **Done when:** screenshot of umbrelOS running on emulated arm64, from our own build. ✅ 2027-01-01, [progress entry](progress/2027-01-01-m1-umbrelos-boots-in-qemu.md)
 
 ## M2: "-phone" variant
-- [ ] Add `umbrelos-base-phone` without the generic kernel/bootloader (as a patch or wrapper in `os/`)
-- [ ] Boot the result in QEMU `virt` with an external kernel + initramfs (`-kernel/-initrd`), the same way a phone bootloader would hand over
-- [ ] Document kernel config requirements (`device/common/kernel-requirements.md`)
-- **Done when:** our variant boots under QEMU with a kernel that isn't in the rootfs
+- [x] Add `umbrelos-base-phone` without the generic kernel/bootloader (as a patch or wrapper in `os/`)
+- [x] Boot the result in QEMU `virt` with an external kernel + initramfs (`-kernel/-initrd`), the same way a phone bootloader would hand over
+- [x] Document kernel config requirements (`device/common/kernel-requirements.md`)
+- [x] Carried from M1: one app installs and runs in Docker
+- **Done when:** our variant boots under QEMU with a kernel that isn't in the rootfs. ✅ 2027-01-02, 7/7 checks, [progress entry](progress/2027-01-02-m2-phone-build-passes-qemu-gate.md)
 
 ## M3: First boot on the phone
 - [ ] Confirm exact model and SoC (`docs/hardware.md`)

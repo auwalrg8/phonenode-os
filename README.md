@@ -4,7 +4,7 @@
 
 PhoneNode OS is a public, noncommercial experiment: take a spare Android phone with an unlocked bootloader, wipe Android, and boot [umbrelOS](https://github.com/getumbrel/umbrel) on it, with the same UI, app store and Bitcoin node apps you get on an Umbrel Home or a Raspberry Pi. The end goal is a one-step flash.
 
-> **Status (2027-01-01):** M1 done: stock umbrelOS 2.1.1, built from source for arm64, boots to its web UI in QEMU. M2 (the phone build) is next. The Galaxy S20+ kernel is built and the first phone test image is ready. Nothing boots on a phone yet. Follow along in [docs/progress/](docs/progress/). Decisions are in [docs/decisions.md](docs/decisions.md).
+> **Status (2027-01-02):** M2 done: our phone build of umbrelOS boots in QEMU with an external kernel, the way a phone hands over, and passes all 7 checks (setup, an app, reboot, storage). Next: M3, the first boot on the Galaxy S20+. Its kernel is built and the first test image is ready. Nothing boots on a phone yet. Follow along in [docs/progress/](docs/progress/). Decisions are in [docs/decisions.md](docs/decisions.md).
 
 > **Not affiliated with Umbrel.** umbrelOS is developed by Umbrel, Inc. and licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). PhoneNode OS is an independent community port. "Umbrel" and "umbrelOS" are used here only to describe what this project runs. See [NOTICE.md](NOTICE.md).
 
@@ -36,7 +36,7 @@ Details: [docs/architecture.md](docs/architecture.md).
 |---|---|---|
 | M0 | Repo, docs, licensing, coordination | done |
 | M1 | Build stock arm64 umbrelOS from source, boot in QEMU | done ([screenshot](docs/build/01-t14-umbrelos-ui.png)) |
-| M2 | "-phone" build variant with a swappable kernel, boots in QEMU | in progress |
+| M2 | "-phone" build variant with a swappable kernel, boots in QEMU | done (7/7 checks) |
 | M3 | Boot on the Galaxy S20+ (test boot via recovery partition, umbrelOS on microSD) | feasibility done; **S20+ kernel built** with all umbrelOS/Docker requirements |
 | M4 | Usable node: Wi-Fi, USB-OTG SSD, Bitcoin Node syncing | planned |
 | M5 | One-step flash + release images | planned |

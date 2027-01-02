@@ -13,8 +13,8 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T1.4 | Boot it in QEMU, reach UI via SSH tunnel, screenshot | OS-Build | done | 8db6bee: umbrelOS 2.1.1 UI in ~2 min under TCG, screenshot docs/build/01-t14-umbrelos-ui.png. **M1 done.** App install carried to M2 |
 | T1.5 | Draft scripts/os-build-arm64.sh and scripts/os-vm-arm64.sh (TCG fallback, no sudo, 127.0.0.1-only ports) | OS-Build | done | 9f36a3e, dry-run tested on Windows only |
 | T2.1 | Design `-phone` variant without editing the submodule | OS-Build | done | a583b7e, docs/build/02 |
-| T2.5 | Implement -phone (M2 a–f): bake + named context (proven), phone base, stand-in kernel, overlay, SD image, direct-kernel boot | OS-Build | doing | c8b5c46; real run in the build VM started after M1 |
-| T2.2 | **Risk:** Rugix first boot repartitions the whole boot disk. Design a non-repartitioning bootstrap for the phone before anything touches it | OS-Build + Device-Kernel | todo | blocker for M3. Rugix A/B assumes GRUB or Pi tryboot. Proposal: single slot, no Rugix on the phone at first |
+| T2.5 | Implement -phone (M2 a–f): bake + named context (proven), phone base, stand-in kernel, overlay, SD image, direct-kernel boot | OS-Build | done | b6d5da0: **M2 gate 7/7 pass** in QEMU (docs/build/02). D7a fix: grow offline before /data |
+| T2.2 | **Risk:** Rugix first boot repartitions the whole boot disk. Design a non-repartitioning bootstrap for the phone before anything touches it | OS-Build + Device-Kernel | done | single slot, no Rugix on the phone; our grow-data only touches our own two-partition disk (M2 check 5) |
 | T2.3 | -phone rootfs: install the device kernel's /lib/modules before `update-initramfs`. Use gzip initramfs (COMPRESS=gzip) if the kernel is older than 5.9 | OS-Build | todo | from T3.1 |
 | T2.4 | Decide security module for the phone: SELinux off, or AppArmor | Lead (decision) | done | owner 2027-01-01: SELinux off for first boot, AppArmor later |
 | T3.1 | Write `device/common/kernel-requirements.md` (Docker + umbrelOS needs) | Device-Kernel | done | 8621512 + scripts/device-check-kconfig.sh |
@@ -22,7 +22,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T3.4 | Backup and test-boot procedures for **both** Lineage Recovery and TWRP (docs/build/03) | Device-Kernel | done | 5007dd9: docs/build/03-device-backup.md | owner decision 2027-01-01 |
 | T3.5 | Second device: Galaxy Note 10 Lite (Exynos 9810). Quick feasibility notes after T3.3 | Device-Kernel | done | 39f7787: docs/build/03-device-note10lite.md |
 | T3.6 | Build the LineageOS universal9830 kernel (y2s) with our fragment + SELINUX_BOOTPARAM + CONFIG_CMDLINE, LLVM=1 LLVM_IAS=1, in a labelled container on the server (cross-compile, no binfmt) | Device-Kernel | done | 691f533: 94/94 required, LTO on, Image 43.4 MB, built in ~8 min |
-| T3.7 | Repack LineageOS recovery.img (24.0 base, 69,009,408 B = partition size) with our kernel + initramfs (rootfs on microSD) | Device-Kernel | blocked | prep done (d4f1e88..dbab184): byte-exact repack selftest, AVB OK. Needs the M2 initramfs (gzip, ≤ 23,367,680 B) + SD rootfs |
+| T3.7 | Repack LineageOS recovery.img (24.0 base, 69,009,408 B = partition size) with our kernel + initramfs (rootfs on microSD) | Device-Kernel | doing | prep done (d4f1e88..dbab184). Step 1: y2s device-kernel export for OS-Build; step 2: repack with the real -phone initramfs = Test boot 1 image |
 | T3.3 | Port plan for SM-G985F (Galaxy S20+, Exynos 990): state of mainline/postmarketOS support, kernel source, boot.img format, Download mode, Heimdall support | Device-Kernel | done | 1eecc9d: start on downstream LineageOS 4.19 (66/95 required options met, all gaps are Kconfig toggles). Mainline is phase 2 |
 
 | T3.8 | S20+ is on **stock firmware with a locked bootloader**. Write the unlock + vbmeta-disable + Odin/Heimdall recovery-flash path, and get root for the EFS backup (TWRP or Magisk) | Device-Kernel | done | 6afaead: docs/build/03-device-stock-path.md. Lineage Recovery for root/EFS, samloader-rs to flash, stock vbmeta kept |
@@ -33,10 +33,12 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 
 | T4.2 | y2s device overlay in `device/samsung-y2s/overlay/` (copied into the SD image at packaging): charge limit (batt_full_capacity=80), locally administered Wi-Fi MAC from machine-id → /sys/wifi/mac_addr before NetworkManager, thermal logging + userspace cap | Device-Kernel | done | 1597843..f57e3c8: charge limit, Wi-Fi MAC, thermal; 26/26 tests |
 | T4.3 | Wi-Fi firmware extraction script: owner's own stock AP package → lpunpack vendor → /lib/firmware files. Output stays on the owner's machines, never committed (.gitignore guard) | Device-Kernel | done | 3ebcb31..12a2595: 23/23 tests, own liblp reader; first real run needs the owner's AP package |
+| T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | todo | waits for Device-Kernel's y2s export |
+| T2.8 | Watch for the "Incorrect password" seen once on the discarded M2 run | OS-Build | open | not reproduced on the fixed image |
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
 ## Questions for the owner
-- **S20+ checklist (docs/build/03-owner-checklist.md) waits until M2 is fully done in the emulator** (owner, 2027-01-01). Steps 0 → 5a; step 2 unlock wipes the phone
+- **S20+ checklist unblocked: M2 passed 7/7 in the emulator (2027-01-02).** docs/build/03-owner-checklist.md, steps 0 → 5a; step 2 unlock wipes the phone
 - Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
 - microSD card ≥ 64 GB for the S20+
 - Note 10 Lite: exact model number and what it runs
