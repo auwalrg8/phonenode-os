@@ -104,20 +104,27 @@ start() {
     echo "${USB_FUNCTION^^}" > "${G}/configs/c.1/strings/0x409/configuration"
     echo 250 > "${G}/configs/c.1/MaxPower"
 
-    if [ "${USB_FUNCTION}" = rndis ]; then
-        # Microsoft OS descriptors so Windows binds its built-in RNDIS driver
-        # without an .inf file. Miscellaneous device class with IAD.
-        echo 0xEF > "${G}/bDeviceClass"
-        echo 0x02 > "${G}/bDeviceSubClass"
-        echo 0x01 > "${G}/bDeviceProtocol"
-        if [ -d "${G}/os_desc" ]; then
-            echo 1 > "${G}/os_desc/use"
-            echo 0xcd > "${G}/os_desc/b_vendor_code"
-            echo MSFT100 > "${G}/os_desc/qw_sign"
+    # Microsoft OS descriptors, so Windows binds its built-in driver without an
+    # .inf file: compatible ID RNDIS (+ sub ID 5162001) for rndis, WINNCM for
+    # ncm. Windows 10's inbox usbncm.inf matches only USB\MS_COMP_WINNCM, so
+    # without this an NCM gadget is an "unknown device" there. Linux and macOS
+    # ignore OS descriptors. Miscellaneous device class with IAD.
+    echo 0xEF > "${G}/bDeviceClass"
+    echo 0x02 > "${G}/bDeviceSubClass"
+    echo 0x01 > "${G}/bDeviceProtocol"
+    if [ -d "${G}/os_desc" ] && [ -d "${G}/functions/${F}/os_desc/interface.${USB_FUNCTION}" ]; then
+        echo 1 > "${G}/os_desc/use"
+        echo 0xcd > "${G}/os_desc/b_vendor_code"
+        echo MSFT100 > "${G}/os_desc/qw_sign"
+        if [ "${USB_FUNCTION}" = rndis ]; then
             echo RNDIS > "${G}/functions/${F}/os_desc/interface.rndis/compatible_id"
             echo 5162001 > "${G}/functions/${F}/os_desc/interface.rndis/sub_compatible_id"
-            ln -s "${G}/configs/c.1" "${G}/os_desc/"
+        else
+            echo WINNCM > "${G}/functions/${F}/os_desc/interface.ncm/compatible_id"
         fi
+        ln -s "${G}/configs/c.1" "${G}/os_desc/"
+    else
+        log "WARNING: no configfs OS descriptor support; Windows may not bind the ${USB_FUNCTION^^} gadget"
     fi
 
     ln -s "${G}/functions/${F}" "${G}/configs/c.1/"

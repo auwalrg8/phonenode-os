@@ -1,6 +1,7 @@
 # PhoneNode OS USB network gadget (phonenode-usb-gadget.service).
 # Set at build time by scripts/os-build-phone.sh --usb-function; edit and
 # reboot to change on a running phone.
-#   ncm    USB NCM: Linux and macOS, Windows 11 (default)
-#   rndis  RNDIS: older Windows hosts
+#   ncm    USB NCM: Linux, macOS, Windows 10 and 11 (default; Windows binds
+#          its inbox driver through the WINNCM OS descriptor)
+#   rndis  RNDIS: fallback for Windows hosts where NCM does not bind
 USB_FUNCTION=ncm
