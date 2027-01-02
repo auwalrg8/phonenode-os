@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PhoneNode OS: test VM launcher</title>
+<!--
+  Launcher for the PhoneNode test VM's umbrelOS UI (through start-tunnel.ps1).
+  umbrelOS sends CSP frame-ancestors 'self', so it can't be embedded in a frame
+  here; this page opens it in its own windows instead.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: "Segoe UI", system-ui, sans-serif; color: #e9eef5;
+         background: radial-gradient(900px 600px at 85% 10%, rgba(247,147,26,.16), transparent 60%),
+                     radial-gradient(800px 600px at 5% 95%, rgba(38,208,160,.14), transparent 60%), #0b1016;
+         display: flex; justify-content: center; }
+  .wrap { max-width: 760px; padding: 56px 28px; }
+  h1 { font-size: 34px; margin: 0 0 6px; } h1 span { color: #26d0a0; }
+  .sub { color: #93a0ae; margin: 0 0 30px; font-size: 17px; }
+  .status { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px;
+            background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); margin-bottom: 26px; font-size: 16px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #5d6a78; flex: none; }
+  .ok .dot { background: #26d0a0; } .bad .dot { background: #f7931a; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 34px; }
+  button { background: #151c24; color: #e9eef5; border: 1px solid #2a3440; border-radius: 14px; padding: 18px; font: inherit;
+           font-size: 17px; cursor: pointer; text-align: left; }
+  button b { display: block; font-size: 19px; margin-bottom: 4px; }
+  button span { color: #93a0ae; font-size: 14px; }
+  button:hover { border-color: #26d0a0; }
+  h2 { font-size: 19px; margin: 28px 0 10px; }
+  ol, ul { color: #c8d2dd; line-height: 1.65; font-size: 15.5px; padding-left: 22px; }
+  code, kbd { background: #1b232d; border: 1px solid #2a3440; border-radius: 6px; padding: 1px 6px; font-size: 14px; }
+  .note { color: #7d8a99; font-size: 14px; margin-top: 30px; line-height: 1.5; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>PhoneNode <span>OS</span> test VM</h1>
+<p class="sub">umbrelOS phone build, running in an emulator on the test server. Reached through your SSH tunnel.</p>
+
+<div class="status" id="status"><span class="dot"></span><span id="stext">Checking the tunnel…</span></div>
+
+<div class="btns">
+  <button id="phone"><b>📱 Phone-sized window</b><span>A window about the size of the S20+ screen</span></button>
+  <button id="desk"><b>🖥 Desktop window</b><span>The normal umbrelOS view</span></button>
+</div>
+
+<h2>Exact S20+ screen (recommended for checking the phone layout)</h2>
+<ol>
+  <li>In the umbrelOS window press <kbd>F12</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (device toolbar).</li>
+  <li>Device list → <i>Edit…</i> → <i>Add custom device</i>: name <code>Galaxy S20+</code>, width <code>412</code>, height <code>915</code>, device pixel ratio <code>3.5</code>, type <i>Mobile</i>.</li>
+  <li>Pick <i>Galaxy S20+</i> and reload the page.</li>
+</ol>
+
+<h2>Good to know</h2>
+<ul>
+  <li>First time: umbrelOS asks you to create an account. It's a test VM: use a throwaway password.</li>
+  <li>It's emulated arm64, so it's slow. Light apps work best: Excalidraw, File Browser, Uptime Kuma, Vaultwarden. Bitcoin Node will install but sync very slowly.</li>
+  <li>Apps open on their own port (for example <code>localhost:4422</code>). The tunnel forwards ~50 common app ports; if an app doesn't open, tell Claude its port.</li>
+</ul>
+<p class="note">umbrelOS refuses to be embedded in another page (its security policy), which is why it opens in its own windows.</p>
+</div>
+<script>
+  const URL_UI = 'http://localhost:8080/';
+  document.getElementById('phone').onclick = () => window.open(URL_UI, 'phonenode-phone', 'width=430,height=960');
+  document.getElementById('desk').onclick = () => window.open(URL_UI, 'phonenode-desk', 'width=1440,height=900');
+  // Tunnel check: an image request fails fast when nothing listens on 8080.
+  const st = document.getElementById('status'), tx = document.getElementById('stext');
+  function check() {
+    fetch(URL_UI, { mode: 'no-cors', cache: 'no-store' })
+      .then(() => { st.className = 'status ok'; tx.textContent = 'Tunnel is up: umbrelOS answers on localhost:8080.'; })
+      .catch(() => { st.className = 'status bad'; tx.textContent = 'No answer on localhost:8080. Start start-tunnel.ps1 and keep its window open.'; });
+  }
+  check(); setInterval(check, 5000);
+</script>
+</body>
+</html>
