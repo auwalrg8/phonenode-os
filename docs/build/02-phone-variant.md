@@ -182,7 +182,64 @@ scripts/os-kvm-builder.sh boot-arm64 -- --image <…>/phonenode-sd.img --kernel 
 | D13 | T2.6: `--firmware-dir <dir>` copies owner-supplied firmware into `/usr/lib/firmware` (root, 0644). The directory must be outside the repository. Both scripts print a warning, BUILD-INFO gets `firmware=owner-supplied` (otherwise `firmware=none`), `/etc/phonenode-image-info` is written in the root, and `NOT-FOR-DISTRIBUTION.txt` is written next to the image (removed again by a packaging run without firmware) | docs/decisions.md: BCM4375 firmware is never committed or distributed. The markers keep an owner-only image from being mistaken for a publishable one. `/usr/lib` because the rootfs is usrmerged (`/lib` is a symlink) |
 | D14 | A device kernel export may pin the USB gadget function with a `USB_FUNCTION` file. `os-build-phone.sh` takes it as the default and refuses a contradicting `--usb-function`. The y2s export pins `rndis` | The y2s kernel's f_ncm can't do OS descriptors (no `interface.ncm`; `use=1` with NCM panics), so Windows 10 can't bind NCM there. The choice travels with the kernel that causes it and can't be lost by forgetting a flag |
 
+## How-to: run the `-phone` image as a demo VM and open it from a Windows PC (T2.9)
+
+This is for walking through PhoneNode OS in a browser before it goes on a phone. It uses the image that ships (the `-phone` variant), not the stock M1 image. Reasons: the UI is the same umbrelOS 2.1.1, but the `-phone` image is what the S20+ runs. It has the phone's single-slot boot without Rugix, the `/data` partition that grows on first boot (D7a) and the phone overlay. The stock image only proves upstream builds (M1).
+
+Use the newest stand-in-kernel build that has the D7a grow fix (at the time of writing `phone/20270101T225857Z`), on a fresh overlay so onboarding starts from zero.
+
+**1. On the server: boot it** (TCG, 4 vCPU / 4 GiB, fresh 64G overlay). `boot-arm64` runs QEMU in a detached container (`docker run -d`), so it keeps running after SSH logs out. No tmux is needed. Use absolute paths, because the container doesn't share your working directory.
+
+```bash
+O=$HOME/phonenode/os-build; R=$O/phone/20270101T225857Z
+# fresh overlay: move the old one aside (or: os-vm-arm64.sh reflash, which deletes it)
+mv $O/vm-state/overlay-arm64-phone.qcow2 $O/vm-state/overlay-arm64-phone.old.qcow2 2>/dev/null || true
+PORTS="2000 2100 2101 2102 2105 3006 3003 3007 3001 3000 2019 8081 2283 8096 32400 8123 8082 8095 8089 8384 8240 8385 9000 7421 4422 8087 5678 2876 9091 8094 4533 13378 8091 4848 1880 3030 9925 27829 7017 5007 8786 2349 7575 5056 4498 8088 8008 8989 7878 9696"
+FW=""; for p in $PORTS; do FW="$FW --forward-port $p:$p"; done
+FW="$FW --forward-port 18085:8085"   # Gitea: 8085 is taken on the shared host
+$O/phonenode-os/scripts/os-kvm-builder.sh boot-arm64 -- \
+    --image $R/phonenode-sd.img --kernel $O/phone/device-kernel-standin/vmlinuz \
+    --initrd $R/initrd.img-6.12.118+deb13-arm64 $FW
+```
+
+`boot-arm64` stops before starting QEMU if any of these host ports is already taken, because one failed hostfwd makes QEMU exit. Every forward binds to 127.0.0.1 only. The UI answers on `127.0.0.1:8080` after about 1.5 min (TCG).
+
+**Forwarded ports.** The UI on 8080 (guest 80) and guest SSH on 2222 (SSH stays off in umbrelOS until the owner enables it). The app-auth proxy on 2000. Each umbrelOS app is served on its own port, taken from `port:` in the app's `umbrel-app.yml` in `getumbrel/umbrel-apps` (read at d2184ab1, 2026-12-31). Forwarded apps: bitcoin 2100, lightning 2101, electrs 2102, bitcoin-knots 2105, mempool 3006, btcpay-server 3003, lnbits 3007, ride-the-lightning 3001, thunderhub 3000, public-pool 2019, nextcloud 8081, immich 2283, jellyfin 8096, plex 32400, home-assistant 8123, pi-hole 8082, adguard-home 8095, vaultwarden 8089, syncthing 8384, tailscale 8240, uptime-kuma 8385, portainer 9000, file-browser 7421, excalidraw 4422, photoprism 8087, n8n 5678, open-webui 2876, transmission 9091, qbittorrent 8094, navidrome 4533, audiobookshelf 13378, code-server 8091, nostr-relay 4848, node-red 1880, grafana 3030, mealie 9925, stirling-pdf 27829, libretranslate 7017, actual 5007, ittools 8786, paperless 2349, homarr 7575, jellyseerr 5056, nginx-proxy-manager 4498, element 8088, synapse 8008, sonarr 8989, radarr 7878, prowlarr 9696, and gitea on host 18085 → guest 8085. QEMU's hostfwd takes no port ranges, so each port is its own rule.
+
+**Another app later.** Look up its `port:` and add a forward to the running VM (QMP `hostfwd_add`, 127.0.0.1 only). It refuses a host port that is already taken:
+
+```bash
+~/phonenode/os-build/phonenode-os/scripts/os-kvm-builder.sh forward 5000          # 127.0.0.1:5000 -> guest 5000
+~/phonenode/os-build/phonenode-os/scripts/os-kvm-builder.sh forward 15000:5000    # if 5000 is taken on the host
+~/phonenode/os-build/phonenode-os/scripts/os-kvm-builder.sh forwards              # list them
+```
+
+A runtime forward is lost when the VM restarts. Add it to `$PORTS` for the next boot. The owner's tunnel also needs the new port (step 2).
+
+**2. On the Windows PC: one SSH tunnel for all ports** (PowerShell, uses the `phonenode-server` alias from `~/.ssh/config`):
+
+```powershell
+$p = 8080,2000,2100,2101,2102,2105,3006,3003,3007,3001,3000,2019,8081,2283,8096,32400,8123,8082,8095,8089,8384,8240,8385,9000,7421,4422,8087,5678,2876,9091,8094,4533,13378,8091,4848,1880,3030,9925,27829,7017,5007,8786,2349,7575,5056,4498,8088,8008,8989,7878,9696
+$a = @($p | ForEach-Object { '-L'; "${_}:127.0.0.1:$_" }) + @('-L', '8085:127.0.0.1:18085')
+ssh -N @a phonenode-server
+```
+
+Leave that window open, then browse to `http://localhost:8080`. Apps open on `http://localhost:<port>`, which is why the PC needs the same port numbers as the guest (Gitea's 8085 is mapped back here). If a port is already used on the PC, ssh prints `bind ... failed` for it and keeps the rest.
+
+**3. Phone-sized view.** umbreld sends no `X-Frame-Options`, but every response (UI, `/trpc`, app-auth on 2000) carries `Content-Security-Policy: ... frame-ancestors 'self'`. So the UI can't be put in an `<iframe>` on a page from another origin (another port counts as another origin); the browser refuses to render it. Without changing umbreld, the easy option is the browser's device emulation: F12 → device toolbar (Ctrl+Shift+M) → a custom device 412 × 915, DPR 3.5 (the S20+ viewport). A phone-frame page would need a reverse proxy that serves the frame page and the UI on one origin, or that strips `frame-ancestors`. Neither is set up.
+
+**Stop / reset:**
+`os-kvm-builder.sh stop-arm64` stops it. The next `boot-arm64` reuses the overlay (the account is kept). For a fresh start, move the overlay aside as in step 1.
+
 ## Steps
+
+### 2027-01-02: T2.9 demo VM for the owner (`-phone` stand-in build, fresh overlay)
+
+Booted `phone/20270101T225857Z` (phonenode_os 8ca5e7a1, D7a grow fix, stand-in kernel 6.12.118+deb13-arm64) on a fresh 64G overlay, following the how-to above. Scripts were at 2705e73, delivered to the server checkout as a git bundle (no push). The M2-gate overlay was kept as `vm-state/overlay-arm64-phone.m2-gate-20270101T225857Z.qcow2`. Results:
+- The UI answered HTTP 200 on 127.0.0.1:8080 about 80 s after the container started. `phonenode-grow-data.service` finished before /data was mounted.
+- `forwards` lists 53 `HOST_FORWARD` rules, all on 127.0.0.1. 11434 (ollama API, no UI) was left out and Gitea moved to 18085, because both ports are taken on the shared host.
+- `curl -sI http://127.0.0.1:8080/`: no X-Frame-Options; CSP includes `frame-ancestors 'self'` (the same on `/trpc` and on :2000).
+- No account was created and guest SSH was not enabled: the owner does onboarding.
 
 ### 2027-01-02: S20+ images use RNDIS; y2s SD image rebuilt for Test boot 1 step 5b
 
