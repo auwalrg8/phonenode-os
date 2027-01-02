@@ -45,6 +45,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 
 ## Questions for the owner
 - **Real-device testing is ON HOLD (owner, 2027-01-02)** until the virtual phone passes M2b. The checklist stays ready: docs/build/03-owner-checklist.md
+- Demo VM (tunnel, localhost:8080) was restarted on `-cpu cortex-a76` (2027-01-02); your account and apps are kept. Please try one file search in Files to confirm search works now
 - Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
 - microSD card ≥ 64 GB for the S20+
 - Note 10 Lite: exact model number and what it runs
