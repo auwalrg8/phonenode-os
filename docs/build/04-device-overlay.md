@@ -36,4 +36,13 @@ Checked on the test server (systemd 249) against a copy of the overlay: `preset`
 - MAC format, locally administered unicast, stable per machine-id, different per machine-id, not the raw machine-id, unset machine-id skipped, the warning when `wlan0` is already up;
 - thermal log line, no cap when cool, cap to the nearest available step, hysteresis band, release.
 
+`scripts/device-test-overlay-units.sh [--dtbs KERNEL_ARTIFACTS/dtbs]` checks the systemd and udev parts in a Debian trixie container (the rootfs release, systemd 257). Result 2027-01-02 with `--dtbs` from kernel build `20270102T115535Z`: **15/15 pass**:
+- the four programs are executable;
+- `systemd-analyze verify` passes all four units, with the overlay installed;
+- `systemctl --root` preset enables exactly charge-limit, wifi-mac and the thermal timer (not `thermal.service` itself);
+- `udevadm verify` accepts `70-phonenode-fb-panel.rules`;
+- the SoC DTB has the node the rule matches.
+
+The DTB check follows the kernel's naming. 4.19's `of_device_make_bus_id()` names a platform device `%llx.%pOFn`: the translated `reg` address, a dot, and the node name up to the `@`. Samsung writes the node as `decon_f@0x19050000`, so the device is `19050000.decon_f`, as the rule says. The check looks for node `decon_f` with `reg` at 0x19050000. A DTB with that address changed makes it fail (tested). Whether udev really creates `/dev/fb-panel` can only be seen on the phone.
+
 Still to do on the phone (M4 order in the notes): confirm that charging stops at 80 % while powered, that the MAC shows up on `wlan0` after firmware load, and the thermal numbers under load.

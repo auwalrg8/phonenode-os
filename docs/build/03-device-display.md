@@ -76,17 +76,21 @@ What y2s adds, in `device/samsung-y2s/overlay/`:
 
 Why damage-driven: Xorg flushes its ShadowFB copy into the framebuffer in its block handler before it sends events to clients, so when the damage event arrives the pixels are already in the buffer. The trailing pan covers anything drawn during a pan. An idle screen costs no pans at all, so DECON can drop into its hibernation mode.
 
-`scripts/device-test-display-refresh.sh` runs the refresher against a real Xorg (dummy driver) in a Debian trixie container, with the ioctls replaced by log lines (`PHONENODE_FB_DRYRUN=1`). Result 2027-01-02: **8 passed, 0 failed**:
-- starts;
-- unblanks;
-- pans at start;
-- stays idle without damage;
-- pans after damage;
-- 429 draws gave 62 pans;
-- falls back to "always on" without DPMS;
-- exits when X dies.
+`scripts/device-test-display-refresh.sh` runs the refresher against a real Xorg (dummy driver) in a Debian trixie container, with the ioctls replaced by log lines (`PHONENODE_FB_DRYRUN=1`).
+- **First run, no DPMS.** Xorg only offers DPMS when the video driver has a DPMS hook, and dummy has none. The first run checks:
+  - it starts, unblanks and pans once;
+  - it stays idle without damage and pans after damage;
+  - a burst of drawing stays under 60 pans/s;
+  - it falls back to "always on" when there is no DPMS.
+- **Second run, stand-in libXext.** It uses a small libXext built in the container and found first through `LD_LIBRARY_PATH`. Its `DPMSInfo` reads the level and state from a file. This run checks:
+  - no pans while Off, even with damage, and a pan when On again;
+  - Standby also counts as off;
+  - DPMS disabled counts as on, whatever the level.
+- **Both runs:** the refresher exits when X goes away.
 
-The DPMS Off/On transitions were **not tested**: Xorg only enables DPMS when the video driver has a DPMS hook, and dummy has none. They need Xorg fbdev: the virtual phone (T2.12) or the device.
+Result 2027-01-02 (phonenode-os beb9d03): **17 passed, 0 failed**. The production code isn't changed for the test.
+
+The stand-in replaces only the DPMS query. The end-to-end path is covered by OS-Build's kiosk on Xorg fbdev (virtual phone) and then the device. On that path, `xset dpms force off` leads Xorg fbdev to call `FBIOBLANK` POWERDOWN, `DPMSInfo` reports Off, and the refresher stops panning.
 
 ### Performance estimate (software rendering)
 
