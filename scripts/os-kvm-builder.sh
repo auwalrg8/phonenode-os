@@ -85,6 +85,11 @@ Boot test (T1.4):
                 Run scripts/os-vm-arm64.sh (TCG) inside ${TOOL_IMAGE} as container
                 ${ARM64_CONTAINER}. Default image: the newest fetched artifact.
   stop-arm64    Stop that container
+  forward <port>[:<guest>]...
+                Add forwards to the running arm64 VM through QMP, bound to 127.0.0.1
+                only: 127.0.0.1:<port> -> guest:<guest> (guest defaults to <port>).
+                Refuses a host port that something already listens on.
+  forwards      List the running arm64 VM's forwards (QEMU 'info usernet')
 
 Options:
   --vm-cpus <n>          Build VM vCPUs and container CPU cap (default: ${VM_CPUS})
@@ -108,6 +113,10 @@ EOF
 [[ $# -gt 0 ]] || { usage; exit 1; }
 COMMAND="$1"; shift
 EXTRA=()
+FWD_SPECS=()
+if [[ "${COMMAND}" == "forward" ]]; then
+    while [[ $# -gt 0 && "$1" != -* ]]; do FWD_SPECS+=("$1"); shift; done
+fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --vm-cpus) VM_CPUS="${2:?}"; shift ;;
@@ -439,6 +448,22 @@ cmd_boot_arm64() {
         args+=(--image "${d:-<newest artifact dir>}/umbrelos-arm64.img")
     fi
     args+=(--cores "${ARM64_CPUS}" --memory "${ARM64_MEMORY_MB}" --accel tcg)
+    # A hostfwd whose host port is taken makes QEMU exit at start; fail early
+    # with a clear message instead. Host ports: --ssh-port/--http-port (the VM
+    # script's defaults 2222/8080) and every --forward-port.
+    local ports=(2222 8080) i
+    for ((i = 0; i < ${#args[@]}; i++)); do
+        case "${args[i]}" in
+            --forward-port) ports+=("${args[i+1]%%:*}") ;;
+            --ssh-port) ports[0]="${args[i+1]}" ;;
+            --http-port) ports[1]="${args[i+1]}" ;;
+        esac
+    done
+    if [[ "${DRY_RUN}" != "true" ]]; then
+        for i in "${ports[@]}"; do
+            host_port_busy "${i}" && die "host port ${i} is already in use; change that forward"
+        done
+    fi
     if [[ "${DRY_RUN}" != "true" ]]; then
         container_running "${ARM64_CONTAINER}" && die "${ARM64_CONTAINER} is already running"
         remove_our_container "${ARM64_CONTAINER}"
@@ -459,6 +484,63 @@ cmd_boot_arm64() {
         nice -n 10 ionice -c3 "${SCRIPT_DIR}/os-vm-arm64.sh" boot "${args[@]}"
     log "arm64 VM starting (TCG). Console: docker logs -f ${ARM64_CONTAINER}"
     log "UI from a laptop: ssh -N -L 8080:127.0.0.1:8080 phonenode-server, then http://localhost:8080"
+}
+
+ARM64_QMP_SOCKET="${PHONENODE_ROOT}/vm-state/qmp.sock"
+
+# True if something on the host already listens on TCP <port>.
+host_port_busy() {
+    ss -ltnH 2> /dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"
+}
+
+# human-monitor-command over the arm64 VM's QMP socket; prints the reply text.
+arm64_hmp() {
+    [[ -S "${ARM64_QMP_SOCKET}" ]] || die "no QMP socket at ${ARM64_QMP_SOCKET}; is the arm64 VM running?"
+    python3 - "${ARM64_QMP_SOCKET}" "$1" << 'PY'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+f = s.makefile("rw")
+def call(cmd, **args):
+    f.write(json.dumps({"execute": cmd, "arguments": args} if args else {"execute": cmd}) + "\n")
+    f.flush()
+    while True:
+        msg = json.loads(f.readline())
+        if "return" in msg:
+            return msg["return"]
+        if "error" in msg:
+            sys.exit("QMP error: " + msg["error"].get("desc", str(msg)))
+json.loads(f.readline())  # greeting
+call("qmp_capabilities")
+out = call("human-monitor-command", **{"command-line": sys.argv[2]})
+sys.stdout.write(out)
+sys.exit(1 if out.strip() else 0)
+PY
+}
+
+cmd_forward() {
+    [[ ${#FWD_SPECS[@]} -gt 0 ]] || die "usage: forward <port>[:<guest>]..."
+    if [[ "${DRY_RUN}" != "true" ]]; then
+        require_docker
+        container_running "${ARM64_CONTAINER}" || die "${ARM64_CONTAINER} isn't running"
+    fi
+    local spec host guest
+    for spec in "${FWD_SPECS[@]}"; do
+        [[ "${spec}" =~ ^([0-9]+)(:([0-9]+))?$ ]] || die "bad forward '${spec}', expected <port> or <port>:<guest>"
+        host="${BASH_REMATCH[1]}"; guest="${BASH_REMATCH[3]:-${host}}"
+        if [[ "${DRY_RUN}" == "true" ]]; then
+            log "would run QMP: hostfwd_add net0 tcp:127.0.0.1:${host}-:${guest}"
+            continue
+        fi
+        host_port_busy "${host}" && die "host port ${host} is already in use; pick another, e.g. forward 1${host}:${guest}"
+        # hostfwd_add prints nothing on success, an error message otherwise.
+        arm64_hmp "hostfwd_add net0 tcp:127.0.0.1:${host}-:${guest}" || die "hostfwd_add ${host}:${guest} failed"
+        log "forwarded 127.0.0.1:${host} -> guest:${guest}"
+    done
+}
+
+cmd_forwards() {
+    arm64_hmp "info usernet" || true
 }
 
 cmd_stop_arm64() {
@@ -483,6 +565,8 @@ case "${COMMAND}" in
     destroy) cmd_destroy ;;
     boot-arm64) cmd_boot_arm64 ;;
     stop-arm64) cmd_stop_arm64 ;;
+    forward) cmd_forward ;;
+    forwards) cmd_forwards ;;
     -h|--help|help) usage ;;
     *) usage >&2; die "unknown command: ${COMMAND}" ;;
 esac
