@@ -325,6 +325,24 @@ Export: `~/phonenode/device/artifacts/device-kernel-y2s-20270102T051753Z` (commi
 - **The problem.** The owner's Windows 10 22H2 ships `usbncm.inf`, and it binds only devices that announce `USB\MS_COMP_WINNCM`. The generic class line is commented out. OS-Build's rootfs gadget set Microsoft OS descriptors only for RNDIS, so with NCM the owner's PC would see an unknown device.
 - **The fix.** It was reported to OS-Build: announce compatible ID `WINNCM` for NCM, as the debug initramfs does. Linux and macOS ignore the descriptor. The fallback is `--usb-function rndis`.
 
+## T3.12: f_ncm OS descriptors (2027-01-02)
+
+The backport described above is done as kernel patch `device/samsung-y2s/kernel-patches/0002-f_ncm-os-descriptors.patch` (GPL-2.0, sha256 `130070c7…53a75c`). It changes only `f_ncm.c`, the same way `f_rndis.c` in this tree does it:
+- `ncm_alloc_inst()` initialises the `ext_prop` list and creates `functions/ncm.<name>/os_desc/interface.ncm` with `usb_os_desc_prepare_interf_dir()`. `ncm_free_inst()` frees that group.
+- `ncm_bind()` allocates a one-entry `os_desc_table` when the gadget uses OS strings, before the `if_id` write that used to hit NULL. Bind failure (the `netdev_cleanup` label, which every later failure reaches) and `ncm_unbind()` free it.
+
+OS-Build's gadget guard (ca1f731) already looks for `os_desc/interface.ncm` and then writes `WINNCM`, so no userspace change is needed once this kernel is in use.
+
+**Build (server only, not exported, nothing for the device yet):** `artifacts/20270102T115535Z-0d6cd86ea14b`, `uname -r` `4.19.325-cip126-st10-phonenode-g0d6cd86ea14b-p0e2046a2`, Image 43 354 128 bytes, phonenode_repo c3f3186. Required options 5/5, LTO on, 0 compiler warnings (as before), `config` byte-identical to `20270102T095223Z`. `llvm-nm` on the LTO bitcode `f_ncm.o` shows the new undefined reference to `usb_os_desc_prepare_interf_dir`.
+
+**Not yet tested at run time.** This is vendor 4.19 Exynos code that doesn't boot in QEMU, so the first run is on the phone, after Test boot 1 (which stays on the `-p0d90e4a7` kernel and RNDIS). Checks for that run, with `USB_FUNCTION=ncm`:
+1. `ls /sys/kernel/config/usb_gadget/*/functions/ncm.*/os_desc/` lists `interface.ncm`.
+2. The gadget binds with `os_desc/use=1` and the phone doesn't reboot (pstore clean).
+3. On the owner's Windows 10 PC, Device Manager shows the phone under *Network adapters* as *UsbNcm Host Device*, and `ping` over the link works.
+4. Unplug and replug five times (unbind/bind frees and reallocates the table).
+
+If all four pass, Lead can switch y2s back to NCM (the decision record in docs/decisions.md); until then RNDIS stays.
+
 ## Safety plan (updated)
 
 1. **Back up first**: EFS first, then boot, recovery, dtbo, vbmeta. On the owner's stock phone this needs the unlock + Lineage Recovery route in [`03-device-stock-path.md`](03-device-stock-path.md), then [`03-device-backup.md`](03-device-backup.md) Part 1.
