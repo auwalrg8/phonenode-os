@@ -4,6 +4,7 @@ Newest first. Each entry: what was decided, why, and who decided (owner or Lead,
 
 | Date | Decision | Why | By |
 |---|---|---|---|
+| 2027-01-02 | Cellular calls and SMS on the S20+ are **out of scope**. Voice goes over VoIP/Matrix apps; SMS/data via a ModemManager-supported USB LTE modem if wanted | No open stack for the Shannon modem; the only route (vendor RIL in a container) takes months, risks EFS/IMEI, and still has no VoLTE, which 3G-less networks need (T4.5) | Lead (owner may revisit) |
 | 2027-01-02 | **Real-device testing is on hold.** Everything is first proven on a virtual phone on the server (QEMU arm64, phone-shaped screen + touch, virtual microSD written from the same image, same boot handover). The real S20+ step must then be one simple step | Owner wants a working, reviewed OS before touching the phone | Owner |
 | 2027-01-02 | umbrelOS shows **full screen on the phone's own display** (kiosk: compositor + full-screen browser on localhost, touch, on-screen keyboard), not only in a PC browser | Owner: a phone OS, not a headless box. The PC browser stays available over USB/Wi-Fi | Owner |
 | 2027-01-02 | No Android emulator (redroid, Cuttlefish) is used for umbrelOS testing: they run Android, and no emulator models the Exynos 990. The virtual phone is QEMU `virt` with virtio-gpu and a virtual touchscreen; S20+ hardware (display, touch, modem, Wi-Fi drivers) is researched separately | Only faithful option; keeps the test honest about what it proves | Lead |

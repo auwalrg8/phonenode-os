@@ -40,7 +40,7 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T2.11 | Kiosk layer in the -phone image: full-screen umbrelOS on the device display, touch, on-screen keyboard, auto-start, blank/wake; device-neutral, can be turned off | OS-Build | todo | M2b |
 | T2.12 | User-journey QA on the virtual phone: onboarding on screen, install/open/uninstall apps, settings, reboot, power cycle; report, fix, retest until Lead signs off | OS-Build + Lead | todo | M2b, after T2.10 + T2.11 |
 | T3.13 | S20+ display + touch on the 4.19 kernel: DRM/KMS or fbdev, simple-framebuffer, backlight, touch driver; what the kiosk needs on y2s | Device-Kernel | done | f7f2dd2 + 3836187: fbdev only (dpu30 DECON, command-mode panel, userspace pans), evdev MT touch, software rendering. **fbcon crash found and fixed**: old Test boot 0/1 images replaced (new TB0 95912d41…). docs/build/03-device-display.md |
-| T4.5 | Phone calls feasibility on the S20+ (Shannon modem, RIL, ModemManager/oFono): research note only | Device-Kernel | todo | later |
+| T4.5 | Phone calls feasibility on the S20+ (Shannon modem, RIL, ModemManager/oFono): research note only | Device-Kernel | done | c60e0cc: **not feasible with open software** (no Shannon stack; Halium route = months + EFS risk; no VoLTE). Alternatives: VoIP/Matrix over Wi-Fi, USB LTE modem. docs/build/04-device-calls.md |
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
 ## Questions for the owner
