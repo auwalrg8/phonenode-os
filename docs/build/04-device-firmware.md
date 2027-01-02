@@ -29,7 +29,7 @@ Only `bcmdhd_sta.bin*` (station firmware), `bcmdhd_clm.blob` (regulatory data) a
 
 1. **Our own LP reader instead of AOSP `lpunpack`.** Debian bookworm doesn't package `lpunpack`, and building it means pulling a large part of AOSP (libbase, liblp, libsparse, ext4_utils). `scripts/device-lp.py` is about 240 lines of Python 3 with no dependencies. It follows AOSP `system/core/fs_mgr/liblp/include/liblp/metadata_format.h` (checked at system/core `a3b721a32242006b59cb12bd62c9133632af3a2d`), metadata 10.0 to 10.2, and verifies all three SHA-256 checksums (geometry, header, tables). It reads Android sparse images in place, so the 9.4 GB raw super is never written out. Checked against LineageOS's real y2s `super_empty.img` (below).
 2. **Both vendor filesystems.** The stock vendor is read with `debugfs` (ext4) or `fsck.erofs --extract` (EROFS, lz4/lz4hc), chosen from the superblock magic. One UI 5/6 for this phone is expected to be ext4, but the script doesn't depend on it.
-3. **Pinned tools, no network.** Everything runs in `phonenode/device-kernel-builder:2` (Debian bookworm-slim at a pinned digest; `:2` adds `lz4` 1.9.4-1, `e2fsprogs` 1.47.0-2+b2, `erofs-utils` 1.5-1 and `android-sdk-libsparse-utils` 1:29.0.6-28) with `--network none`. The input is mounted read-only.
+3. **Pinned tools, no network.** Everything runs in `phonenode/device-kernel-builder:3` (Debian bookworm-slim at a pinned digest; `:2` added `lz4` 1.9.4-1, `e2fsprogs` 1.47.0-2+b2, `erofs-utils` 1.5-1 and `android-sdk-libsparse-utils` 1:29.0.6-28) with `--network none`. The input is mounted read-only.
 4. **The md5 trailer is checked by default.** Samsung appends `<md5>  <name>` to the tar. A mismatch stops the run, because it means the download is damaged. A plain `.tar` needs `--no-md5`.
 5. **The output must be outside the repo and empty.** This is checked before anything is created. Temporary files (the unpacked sparse `super.img`, a few GB, then `vendor.img`) go in a hidden folder next to the output and are deleted at the end.
 
@@ -39,7 +39,7 @@ Needs a Linux machine with Docker and about 15 GB free: the test server, or Wind
 
 ```bash
 cd phonenode-os                              # the PhoneNode OS checkout
-scripts/device-build-kernel.sh image         # once: builds phonenode/device-kernel-builder:2
+scripts/device-build-kernel.sh image         # once: builds phonenode/device-kernel-builder:3
 scripts/device-extract-firmware.sh \
     --ap ~/stock-fw/AP_G985FXXSNHYB1_….tar.md5 \
     --out ~/phonenode-firmware-y2s

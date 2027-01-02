@@ -13,7 +13,7 @@
 # git checkout.
 #
 # Runs on an x86_64 Linux host with Docker, in our pinned tool image
-# phonenode/device-kernel-builder:2 (build it with
+# phonenode/device-kernel-builder:3 (build it with
 # `scripts/device-build-kernel.sh image`). The container runs with
 # --network none, read-only input, --cpus 2 --memory 4g, labels
 # org.phonenode.owner=device and project=phonenode, and is removed on exit.
@@ -40,7 +40,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-TOOL_IMAGE="phonenode/device-kernel-builder:2"
+TOOL_IMAGE="phonenode/device-kernel-builder:3"
 OWNER_LABEL="org.phonenode.owner=device"
 VENDOR_PARTITION="vendor"
 # Files the bcmdhd_101_16 driver can request (docs/build/04-device-m4-notes.md).
