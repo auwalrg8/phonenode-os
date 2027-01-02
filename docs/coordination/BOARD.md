@@ -36,10 +36,15 @@ Status: `todo` · `doing` · `blocked` · `review` · `done`. Only Lead edits th
 | T2.7 | -phone build with the real y2s kernel (`os-build-phone.sh --device-kernel`), re-measure check 6, SD image for Test boot 1 | OS-Build | done | d409dc0: initramfs 10,470,580 B of 23,367,680, pure gzip. SD image (≥ 11 GiB card) handed to Device-Kernel |
 | T2.8 | Watch for the "Incorrect password" seen once on the discarded M2 run | OS-Build | open | not reproduced on the fixed image |
 | T3.12 | Backport f_ncm OS-descriptor support (interface.ncm + os_desc_table) into the y2s kernel, so NCM + WINNCM works on Windows 10 | Device-Kernel | todo | after Test boot 1. Until then S20+ uses RNDIS (decision 2027-01-02) |
+| T2.10 | Virtual phone rig: QEMU arm64 `virt`, virtio-gpu portrait screen, virtual touch, virtual microSD from the release .img.xz, phone-style boot, noVNC web view (localhost + tunnel), QMP screenshot/touch automation | OS-Build | todo | M2b. Owner decision 2027-01-02 |
+| T2.11 | Kiosk layer in the -phone image: full-screen umbrelOS on the device display, touch, on-screen keyboard, auto-start, blank/wake; device-neutral, can be turned off | OS-Build | todo | M2b |
+| T2.12 | User-journey QA on the virtual phone: onboarding on screen, install/open/uninstall apps, settings, reboot, power cycle; report, fix, retest until Lead signs off | OS-Build + Lead | todo | M2b, after T2.10 + T2.11 |
+| T3.13 | S20+ display + touch on the 4.19 kernel: DRM/KMS or fbdev, simple-framebuffer, backlight, touch driver; what the kiosk needs on y2s | Device-Kernel | todo | M2b, research + kernel config |
+| T4.5 | Phone calls feasibility on the S20+ (Shannon modem, RIL, ModemManager/oFono): research note only | Device-Kernel | todo | later |
 | T2.6 | `os-phone-image.sh --device-overlay <dir>` copies a device overlay into the rootfs at packaging, plus optional `--firmware-dir` for owner-supplied blobs (never in published artifacts) | OS-Build | done | b200160 + 1149b79, server-tested (5 cases) |
 
 ## Questions for the owner
-- **S20+ checklist ready: docs/build/03-owner-checklist.md.** Steps 0 → 5a (Test boot 0), then 5b (Test boot 1: umbrelOS from microSD) after Device-Kernel's go. Step 2 unlock wipes the phone
+- **Real-device testing is ON HOLD (owner, 2027-01-02)** until the virtual phone passes M2b. The checklist stays ready: docs/build/03-owner-checklist.md
 - Back up personal data on the S20+ (68 GB used) before any bootloader unlock, which wipes the phone
 - microSD card ≥ 64 GB for the S20+
 - Note 10 Lite: exact model number and what it runs

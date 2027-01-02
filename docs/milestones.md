@@ -25,6 +25,13 @@ Each milestone ends with: committed code or docs, a progress entry in `docs/prog
 - [x] Carried from M1: one app installs and runs in Docker
 - **Done when:** our variant boots under QEMU with a kernel that isn't in the rootfs. ✅ 2027-01-02, 7/7 checks, [progress entry](progress/2027-01-02-m2-phone-build-passes-qemu-gate.md)
 
+## M2b: On-screen umbrelOS, tested on a virtual phone
+- [ ] Kiosk layer in the `-phone` image: umbrelOS UI full screen on the device display, touch, on-screen keyboard, auto-start, screen blank/wake
+- [ ] Virtual phone on the server: QEMU arm64 with a portrait screen + touch, virtual microSD written from the release `.img.xz`, phone-style boot handover, web view for the owner
+- [ ] Full user-journey QA on the virtual phone (onboarding on screen, apps, settings, reboot), issues fixed, Lead sign-off
+- [ ] S20+ display + touch path researched (DRM/KMS or framebuffer, touch driver), so the kiosk works on the real screen
+- **Done when:** a tester can use umbrelOS on the virtual phone's screen like a phone, from a fresh card image, with every checked feature working
+
 ## M3: First boot on the phone
 - [ ] Confirm exact model and SoC (`docs/hardware.md`)
 - [ ] Find mainline / postmarketOS support. Build a kernel with Docker requirements turned on.
