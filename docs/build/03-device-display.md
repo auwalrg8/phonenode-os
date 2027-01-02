@@ -92,6 +92,13 @@ Result 2027-01-02 (phonenode-os beb9d03): **17 passed, 0 failed**. The productio
 
 The stand-in replaces only the DPMS query. The end-to-end path is covered by OS-Build's kiosk on Xorg fbdev (virtual phone) and then the device. On that path, `xset dpms force off` leads Xorg fbdev to call `FBIOBLANK` POWERDOWN, `DPMSInfo` reports Off, and the refresher stops panning.
 
+**Virtual phone, 2027-01-02** (run by OS-Build). Setup: arm64 TCG, virtio-gpu 720×1600; the refresher ran as `phonenode-kiosk` with the kiosk's `DISPLAY` and `XAUTHORITY`, and `FBDEV=/dev/fb0`.
+- It started, reporting `/dev/fb0: 720x1600, 32 bpp`.
+- After `xset dpms force off` it logged "display off (DPMS)". After `force on` it logged "display on again (DPMS)". The kiosk picture stayed correct, and blank-and-wake on tap still worked afterwards.
+- In the first run, every pan failed with `FBIOPAN_DISPLAY failed: [Errno 16] Device or resource busy`. This came from virtio-gpu's DRM fbdev emulation, which refuses pans while Xorg holds the DRM card. Xorg had opened card0 while probing for devices. The refresher logged each failure and kept running.
+- With a test-only udev rule that took card0 off the seat, the second run had no `EBUSY`.
+- DECON has no DRM, so this shouldn't happen on y2s. The device check below still looks for it.
+
 ### Performance estimate (software rendering)
 
 - **Pixels:** 1440×3200 = 4.6 Mpx, 18.4 MB per frame. DECON scanning that out at 60 Hz reads ~1.1 GB/s, which is trivial for LPDDR5.
@@ -124,5 +131,6 @@ The stand-in replaces only the DPMS query. The end-to-end path is covered by OS-
 - The kiosk shows umbrelOS with the right colours (red is red: checks the patch).
 - Touch: `libinput list-devices` shows `sec_touchscreen` as a touchscreen, and taps land where touched (no rotation or scaling needed: touch max_x/max_y vs 1440×3200).
 - Blank after the DPMS timeout, wake on touch, and the picture comes back.
+- The refresher's journal has no `FBIOPAN_DISPLAY failed` lines, in particular no `EBUSY` (it came up on the virtual phone from DRM fbdev emulation; DECON shouldn't return it).
 - Brightness: `/sys/class/backlight/panel/{brightness,max_brightness}`.
 - The panel's `fb_handover` reserved memory (`/proc/device-tree/reserved-memory`): whether the bootloader passes it (only affects the splash until the first unblank).
